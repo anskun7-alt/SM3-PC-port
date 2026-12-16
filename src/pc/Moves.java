@@ -1,0 +1,882 @@
+package pc;
+
+import java.lang.reflect.Field;
+import javax.microedition.lcdui.Graphics;
+
+/**
+ * New moves the phone game never had. They are built from the game's own poses, sounds and hits,
+ * and watched once in every picture (see GameLoader.sleep), like the repairs in Fixes.
+ * Settings > Display > New moves switches them all off.
+ *
+ * The ground slam: in the air, hold Down and press the action button. He shoots a web from each
+ * hand at the ground, pulls on both and comes down feet first, straight as an arrow. Everyone
+ * near is knocked over.
+ *
+ * The wall web: an enemy caught in web stands further away. Towards him + the action button
+ * sends him flying and webs him to the next wall (he counts as beaten); away from him + the
+ * action button pulls him over, dazed, ready for one of the game's own special blows - or, with
+ * another enemy behind Spider-Man, over his head and into that one. With a
+ * street lamp near him, Up + the action button hangs him from it in a cocoon.
+ *
+ * The ceiling takedown: under a ceiling with an enemy below, press the takedown key (E). A web catches
+ * the enemy, pulls him up and leaves him hanging in a cocoon (see Cocoon). He counts as beaten.
+ */
+public final class Moves {
+    private Moves() { }
+
+    private static final int TILE = 22, SOLID = 2;
+    private static final int DOWN_BIT = 16777280, ACTION_BIT = 2097408;
+    // what the player can be doing (the game's own numbers)
+    private static final int LANDING = 6, DIVE = 20, STOMP = 21, SHOOTS_IN_AIR = 70;
+
+    private static final int HANG = 210, LEAST_HEIGHT = 40, REACH = 95;        // thousandths of a second, game pixels
+    private static final int SHAKE = 280, WAVE = 320, STILL = 90;
+
+    /** Down alone dives at once and lands before anyone could press a second button. While Down stays held he waits this long. */
+    private static final int WAIT_FOR_ACTION = 180;
+
+    private static final int NONE = 0, HANGING = 1, FALLING = 2;
+    private static boolean waiting;
+    private static int lastDoing, lastX, lastY, waited = WAIT_FOR_ACTION;
+    private static int phase, time;
+    private static int holdX, holdY, floor;
+    private static int pressedAgo = 1000;                                      // since the action button was pressed
+    private static volatile int sinceHit = 10_000, hitX, hitY;                 // for the shake and the wave on the floor
+
+    private static Object canvas;
+    private static boolean missing;
+    private static Field clocks, took, keysPressed, keysHeld;
+    private static Field tiles, mapWidth, enemies, enemyX, enemyY, enemyDoing, enemyMood, enemyFacing, enemyHealth, enemyFull, enemyKind, enemyClock, enemyWebbed, enemyWait, looks, decoration, decorationX, decorationY;
+
+    /** Is a move of ours going on? (The repairs then leave the buttons alone.) */
+    static boolean busy() { return phase != NONE || tied >= 0; }
+
+    /** Called by the game's loop once in every picture, before the repairs. */
+    static void step() {
+        if (missing || !Game.playing() || Game.canvas() == null) { phase = NONE; tied = -1; return; }
+        try {
+            if (canvas != Game.canvas()) { phase = NONE; find(); }
+            if (missing) return;
+            if (Game.num("U", 0) != 0) return;                                            // a talk box: everything waits
+            int ms = took.getInt(canvas);
+            if (sinceHit < 10_000) sinceHit += ms;
+            if (!Options.moves || Game.flag("aP", false)) { phase = NONE; tied = -1; return; }      // a story scene
+            ceiling(ms);
+            if (phase == NONE) wallWeb(ms);
+            if (phase == NONE) { waitForAction(ms); start(ms); } else slam(ms);
+            teach(ms);
+            lastDoing = Game.num("aX", 0);
+            lastX = Game.num("bb", 0);
+            lastY = Game.num("bc", 0);
+            if (sinceHit < STILL && Game.num("aX", 0) == LANDING) {                      // he stays down for a moment
+                freeze();
+            } else if (phase == NONE && waited >= WAIT_FOR_ACTION) {
+                frozen = null;
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            missing = true;
+            phase = NONE;
+            Home.log("new moves: the game is not what was expected - they are off", e);
+        }
+    }
+
+    private static boolean air(int now) {
+        return now == 8 || now == 10 || now == 11 || now == 16 || now == 19 || now == DIVE || now == SHOOTS_IN_AIR;
+    }
+
+    private static void waitForAction(int ms) throws ReflectiveOperationException {
+        int now = Game.num("aX", 0);
+        waiting = waited < WAIT_FOR_ACTION;                                               // up to the picture before this one
+        if (now != DIVE || (keysHeld.getInt(canvas) & DOWN_BIT) == 0) { waited = WAIT_FOR_ACTION; return; }
+        if (lastDoing != DIVE && lastDoing != LANDING && lastDoing != 50) {                // the dive has just begun
+            int below = floorBelow(lastX, lastY);
+            boolean high = air(lastDoing) && below >= 0 && below - lastY >= LEAST_HEIGHT;
+            waited = high ? 0 : WAIT_FOR_ACTION;
+        }
+        if (waited >= WAIT_FOR_ACTION) return;
+        waited += ms;
+        place(lastX, lastY);
+        freeze();
+    }
+
+    private static short[] frozen;
+
+    /** The player's animation stays at the point it had at the first call (eight numbers, see Fixes). */
+    private static void freeze() throws ReflectiveOperationException {
+        short[] clock = (short[]) clocks.get(canvas);
+        if (frozen == null || frozen[0] != clock[40] || frozen[1] != clock[41]) frozen = java.util.Arrays.copyOfRange(clock, 40, 48);
+        else System.arraycopy(frozen, 0, clock, 40, 8);
+    }
+
+    private static void start(int ms) throws ReflectiveOperationException {
+        boolean action = Game.flag("q", false) || (keysPressed.getInt(canvas) & ACTION_BIT) != 0;
+        pressedAgo = action ? 0 : Math.min(1000, pressedAgo + ms);
+        if (pressedAgo > 150 || (keysHeld.getInt(canvas) & DOWN_BIT) == 0) return;
+        if (!air(Game.num("aX", 0)) || Game.flag("R", false) || Game.flag("al", false)) return;
+        int x = waiting ? lastX : Game.num("bb", 0), y = waiting ? lastY : Game.num("bc", 0), below = floorBelow(x, y);
+        if (below < 0 || below - y < LEAST_HEIGHT) return;                                // too low: the usual web
+        pressedAgo = 1000;
+        synchronized (canvas) { keysPressed.setInt(canvas, keysPressed.getInt(canvas) & ~ACTION_BIT); }
+        noWeb();
+        phase = HANGING;
+        time = 0;
+        holdX = x;
+        holdY = y;
+        floor = below;
+        Game.run("l", SHOOTS_IN_AIR);
+        Game.setNum("bk", 19);
+        Game.run("g", 7);                                                                 // the sound of a web
+    }
+
+    /** One step of one of his animations, held until the next picture. */
+    private static void pose(int animation, int step) throws ReflectiveOperationException { pose(animation, step, 0); }
+
+    /** The game's animations also move him; that movement is taken out here, only "down" (game pixels) is left. */
+    private static void pose(int animation, int step, int down) throws ReflectiveOperationException {
+        short[] clock = (short[]) clocks.get(canvas);
+        clock[41] = (short) animation;
+        set(clock, step);
+        advance.invoke(canvas, 5, took.getInt(canvas));                                   // how far the game would move him in the next picture
+        short x = clock[45], y = clock[46];
+        set(clock, step);
+        clock[45] = x;
+        clock[46] = (short) (y - down);
+    }
+
+    private static void set(short[] clock, int step) {
+        clock[42] = (short) step;
+        clock[43] = 5;
+        clock[44] = clock[45] = clock[46] = 0;
+        clock[47] = (short) step;
+    }
+
+    private static java.lang.reflect.Method advance;
+
+    private static double fallen;                                              // how far, in game pixels
+
+    private static void slam(int ms) throws ReflectiveOperationException {
+        time += ms;
+        int now = Game.num("aX", 0);
+        if (phase == HANGING) {
+            if (now != SHOOTS_IN_AIR && !air(now)) { phase = NONE; return; }              // hit while hanging
+            noWeb();
+            // arms out, both webs fly down; then he pulls his arms up and lifts a little before the drop
+            double lift = time < 90 ? 0 : 9 * Math.sin(Math.min(1, (time - 90) / 120.0) * Math.PI / 2);
+            place(holdX, holdY - (int) Math.round(lift));
+            if (time < 100) pose(20, 0); else if (time < 135) pose(8, 1); else if (time < 170) pose(8, 0); else pose(21, 2);
+            if (time < HANG) return;
+            phase = FALLING;
+            time = 0;
+            fallen = -lift;
+            dive();
+            pose(21, 2);
+            return;
+        }
+        if (now == LANDING || now == STOMP) {
+            phase = NONE;
+            hit(Game.num("bb", 0), Game.num("bc", 0));
+            return;
+        }
+        if (now == SHOOTS_IN_AIR || now == 19) {                                          // another press: he goes on falling
+            noWeb();
+            dive();
+        } else if (now != DIVE || Game.flag("R", false) || time > 3000) {
+            phase = NONE;                                                                 // a wall, a swing, or he was hit
+            return;
+        }
+        fallen += Math.min(1150, 250 + time * 5.5) * ms / 1000;                           // slowly first, then faster and faster
+        int y = holdY + (int) Math.round(fallen);
+        if (y < floor - 14) {
+            place(holdX, y);
+            pose(21, 2);
+        } else {
+            pose(21, 2, 24);                                                              // the game stops him at the ground and lands him
+        }
+    }
+
+    private static void dive() {
+        Game.run("l", DIVE);
+        Game.setNum("bk", 19);
+    }
+
+    /** The web the action button has just shot straight ahead is taken back. */
+    private static void noWeb() {
+        Game.setFlag("Z", false);
+        Game.setFlag("X", false);
+    }
+
+    private static void place(int x, int y) {
+        Game.setNum("bb", x);
+        Game.setNum("bc", y);
+        Game.setNum("aZ", x << 8);
+        Game.setNum("ba", y << 8);
+        Game.run("y");                                                                    // the box he is hit and stopped by
+    }
+
+    private static void hit(int x, int y) throws ReflectiveOperationException {
+        hitX = x;
+        hitY = y;
+        sinceHit = 0;
+        Game.run("g", 9);                                                                 // the sound of a heavy blow
+        Game.run("x", SHAKE);                                                             // the game's own shaking ground
+        int count = enemies.getInt(null), first = 0;
+        short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null), facing = (short[]) enemyFacing.get(null);
+        byte[] what = (byte[]) enemyDoing.get(null), mood = (byte[]) enemyMood.get(null);
+        if (ex == null || ey == null || what == null || mood == null) return;
+        if (Game.flag("E", false)) {                                                      // a boss stands in the first place
+            first = 1;
+            if (near(x, y, ex[0], ey[0]) && mood[0] != 4 && mood[0] != 5 && !Game.ask("k", true)) Game.run("p", 40);
+        }
+        for (int i = first; i < count && i < ex.length; i++) {
+            if (what[i] >= 21 && what[i] <= 43 || what[i] == 19 || mood[i] == 9) continue;  // already down
+            if (!near(x, y, ex[i], ey[i])) continue;
+            if (facing != null) facing[i] = (short) (ex[i] >= x ? 2 : 0);                 // they are thrown away from him
+            Game.run("e", i, 38);
+            Game.run("g", i, 40);
+        }
+    }
+
+    private static boolean near(int x, int y, int ex, int ey) throws ReflectiveOperationException {
+        if (Math.abs(ex - x) > REACH || Math.abs(ey - y) > 30) return false;
+        byte[] map = (byte[]) tiles.get(null);
+        int across = mapWidth.getInt(null), way = ex >= x ? 1 : -1;
+        for (int column = x / TILE; way * (ex / TILE - column) >= 0; column += way) {     // a wall between them
+            int at = (y - 30) / TILE * across + column;
+            if (y >= 30 && at >= 0 && at < map.length && (map[at] & SOLID) != 0) return false;
+        }
+        return true;
+    }
+
+    /** The height of the first solid ground under him, or -1. */
+    private static int floorBelow(int x, int y) throws ReflectiveOperationException {
+        byte[] map = (byte[]) tiles.get(null);
+        int across = mapWidth.getInt(null);
+        if (map == null || across <= 0) return -1;
+        for (int row = Math.max(0, y / TILE); row < y / TILE + 40; row++) {
+            for (int side = -20; side <= 20; side += 20) {
+                int at = row * across + (x + side) / TILE;
+                if (at >= map.length) return -1;
+                if (at >= 0 && (map[at] & SOLID) != 0) return row * TILE;
+            }
+        }
+        return -1;
+    }
+
+    // ---- hanging an enemy from the ceiling ----------------------------------------------------------
+
+    private static final int SHOT = 110, LIFT = 380;
+    private static final int CLOCKS = 900;                                                // animation clocks the game never uses
+    private static int target = -1, shot;                                                 // the enemy the web is on its way to
+    private static Object hungIn;                                                         // the level (its map) they hang in
+
+    /** Someone left hanging: where, how long the web is, what he looks like. */
+    private static final class Hung { int x, fromX, ceiling, from, to, kind, clock, time, wall, side; boolean mirrored; }   // side: 0 = ceiling
+    private static int next;
+    private static final java.util.List<Hung> hung = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    private static void ceiling(int ms) throws ReflectiveOperationException {
+        Object map = tiles.get(null);
+        if (map != hungIn) { hung.clear(); hungIn = map; target = -1; }
+        for (Hung h : hung) h.time += ms;
+        int now = Game.num("aX", 0);
+        boolean pressed = Input.ownTakedown() ? Input.takedown() : Game.flag("q", false);
+        showTakedown = false;
+        boolean under = Game.flag("R", false) && Game.flag("S", false) && (now == 0 || now == 2);
+        if (!under) { target = -1; return; }
+        if (target >= 0) {
+            shot += ms;
+            if (shot < SHOT) return;
+            int caught = target;
+            target = -1;
+            if (caught == below()) hang(caught);
+            return;
+        }
+        int enemy = below();
+        if (enemy < 0) return;
+        boolean[] hints = Game.flags("h");
+        if (hints != null && hints.length > 5) hints[5] = true;
+        showTakedown = true;                                                              // the button to press shows above him
+        if (!pressed) return;
+        target = enemy;
+        shot = 0;
+        Game.run("g", 7);
+    }
+
+    private static boolean showTakedown;
+
+    /** The enemy he could catch from where he hangs, or -1. */
+    private static int below() throws ReflectiveOperationException {
+        int x = Game.num("bb", 0), y = Game.num("bc", 0), count = enemies.getInt(null), best = -1, level = Game.num("ak", 0);
+        short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null);
+        short[] health = (short[]) enemyHealth.get(null), full = (short[]) enemyFull.get(null);
+        byte[] what = (byte[]) enemyDoing.get(null), mood = (byte[]) enemyMood.get(null), kind = (byte[]) enemyKind.get(null);
+        for (int i = Game.flag("E", false) ? 1 : 0; i < count && i < ex.length; i++) {
+            int across = Math.abs(ex[i] - x), down = ey[i] - y;
+            if (across > 45 || down < 75 || down > 300) continue;
+            if (what[i] >= 21 && what[i] <= 43 || what[i] == 19 || mood[i] == 9) continue;
+            if (level == 4 && i == 3) continue;                                           // someone the story needs
+            if (kind[i] == 2 && health[i] * 2 > full[i]) continue;                        // the big ones must be worn down first
+            if (!clear(ex[i], y + 12, ey[i] - 12)) continue;
+            if (best < 0 || across < Math.abs(ex[best] - x)) best = i;
+        }
+        return best;
+    }
+
+    private static boolean clear(int x, int from, int to) throws ReflectiveOperationException {
+        byte[] map = (byte[]) tiles.get(null);
+        int across = mapWidth.getInt(null);
+        for (int y = from; y < to; y += 11) {
+            int at = y / TILE * across + x / TILE;
+            if (at < 0 || at >= map.length || (map[at] & SOLID) != 0) return false;
+        }
+        return true;
+    }
+
+    private static void hang(int i) throws ReflectiveOperationException {
+        short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null);
+        Hung h = new Hung();
+        h.x = ex[i];
+        h.fromX = h.x;
+        h.ceiling = Game.num("bc", 0);
+        h.from = ey[i] - 50;                                                              // upside down: his feet are the upper end
+        h.to = h.ceiling + Math.max(14, Math.min(44, ey[i] - h.ceiling - 62));
+        h.kind = ((byte[]) enemyKind.get(null))[i];
+        h.mirrored = (((short[]) enemyFacing.get(null))[i] & 2) != 0;
+        keep(h);
+        Game.run("g", 9);
+        beaten(i);
+    }
+
+    /** For the game he is beaten: its own last step counts him and takes him away. */
+    private static void beaten(int i) throws ReflectiveOperationException {
+        Game.run("j", i, 9);
+        short[] clock = (short[]) clocks.get(canvas), own = (short[]) enemyClock.get(null);
+        clock[own[i] * 8 + 3] = 0;
+        ((short[]) enemyY.get(null))[i] = 0;
+    }
+
+    // ---- throwing and pulling a webbed enemy ------------------------------------------------------
+
+    private static final int WEB_SHOT = 23, NEAREST = 55, FARTHEST = 270, FLIGHT = 340;
+    private static int tied = -1, tieTime, side, tiedX, tiedY, tiedFrom;                   // which enemy, since when, on which side of him
+    private static boolean pulling, pushed, lifting, slamming, showUp;
+    private static int lampX, lampY;
+
+    private static final int LAMP_HEAD = 79;                                               // the game's picture number
+
+    /** Looks for a street lamp an enemy could be hung from; the place of its light goes into lampX and lampY. */
+    private static boolean lamp(int enemy) throws ReflectiveOperationException {
+        int count = Game.num("bS", 0), best = 1000, x = ((short[]) enemyX.get(null))[enemy], y = ((short[]) enemyY.get(null))[enemy];
+        short[] what = (short[]) decoration.get(null), dx = (short[]) decorationX.get(null), dy = (short[]) decorationY.get(null);
+        short[] health = (short[]) enemyHealth.get(null), full = (short[]) enemyFull.get(null);
+        if (what == null || ((byte[]) enemyKind.get(null))[enemy] == 2 && health[enemy] * 2 > full[enemy]) return false;
+        for (int i = 0; i < count && i < what.length; i++) {
+            if (what[i] != LAMP_HEAD) continue;
+            int lx = dx[i] - 51, ly = dy[i] - 197, far = Math.abs(lx - x);
+            if (far > 170 || far >= best || y - ly < 95 || y - ly > 290 || !clear(lx, ly + 50, y - 12)) continue;
+            best = far;
+            lampX = lx;
+            lampY = ly;
+        }
+        return best < 1000;
+    }
+
+    private static void wallWeb(int ms) throws ReflectiveOperationException {
+        int now = Game.num("aX", 0);
+        showUp = false;
+        if (tied >= 0) { tie(ms, now); return; }
+        boolean ground = (now <= 5 || now == 7 && !Options.newKeys || now == WEB_SHOT && lastDoing <= 5) && !Game.flag("R", false);
+        if (!ground || Game.flag("X", false) && now != WEB_SHOT || Game.flag("al", false) ) return;
+        boolean close = Game.num("br", -1) >= 0;                                          // someone within arm's reach: only the throw over the head
+        int enemy = farWebbed(close ? 10 : NEAREST);
+        if (enemy < 0) return;
+        int way = Game.flag("f", false) ? 1 : Game.flag("e", false) ? -1 : 0, x = Game.num("bb", 0);
+        short[] ex = (short[]) enemyX.get(null);
+        int where = ex[enemy] > x ? 1 : -1;
+        if (close && (way != -where || behind(x, way) < 0)) return;
+        if (now != WEB_SHOT && !close) {                                                  // the two buttons show above him, in turn
+            boolean[] hints = Game.flags("h");
+            long turn = System.currentTimeMillis() / 450;
+            boolean second = (turn & 1) == 1;
+            showUp = !second && (turn & 2) != 0 && lamp(enemy);
+            if (hints != null && showUp) { java.util.Arrays.fill(hints, false); hints[1] = true; }
+            else if (hints != null && hints.length > 5) { hints[5] = second; hints[3] = !second && where < 0; hints[4] = !second && where > 0; }
+        }
+        if (!Game.flag("q", false)) return;
+        lifting = Input.upHeld() && lamp(enemy);
+        if (way == 0 && !lifting) return;
+        slamming = !lifting && way != where && behind(x, way) >= 0;
+        if (!lifting && !slamming && way != where && someoneElse(x, way)) return;         // he means the one on the other side
+        tied = enemy;
+        tieTime = 0;
+        side = where;
+        pulling = !lifting && way != where;
+        pushed = false;
+        tiedFrom = tiedX = ex[enemy];
+        tiedY = ((short[]) enemyY.get(null))[enemy];
+        Game.setFlag("U", side > 0);
+        Game.setNum("bo", side > 0 ? 0 : 2);
+        Game.run("l", WEB_SHOT);
+        Game.setNum("bk", 0);
+        pose(23, 0);
+        noWeb();
+        Game.run("g", 7);
+    }
+
+    /** The nearest enemy wrapped in web who is out of arm's reach, or -1. */
+    private static int farWebbed() throws ReflectiveOperationException { return farWebbed(NEAREST); }
+
+    private static int farWebbed(int nearest) throws ReflectiveOperationException {
+        int x = Game.num("bb", 0), y = Game.num("bc", 0), count = enemies.getInt(null), best = -1, level = Game.num("ak", 0);
+        short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null);
+        boolean[] webbed = (boolean[]) enemyWebbed.get(null);
+        byte[] mood = (byte[]) enemyMood.get(null);
+        if (ex == null || webbed == null || mood == null) return -1;
+        for (int i = Game.flag("E", false) ? 1 : 0; i < count && i < ex.length; i++) {
+            int far = Math.abs(ex[i] - x);
+            if (!webbed[i] || mood[i] != 8 || far < nearest || far > FARTHEST || Math.abs(ey[i] - y) > 30) continue;
+            if (level == 4 && i == 3) continue;                                           // someone the story needs
+            if (best >= 0 && far >= Math.abs(ex[best] - x) || !open(x, ex[i], Math.min(y, ey[i]))) continue;
+            best = i;
+        }
+        return best;
+    }
+
+    /** An enemy on that side near enough for another one to be thrown into him, or -1. */
+    private static int behind(int x, int way) throws ReflectiveOperationException {
+        short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null);
+        byte[] mood = (byte[]) enemyMood.get(null), what = (byte[]) enemyDoing.get(null);
+        int y = Game.num("bc", 0);
+        for (int i = Game.flag("E", false) ? 1 : 0, n = enemies.getInt(null); i < n && i < ex.length; i++) {
+            int ahead = way * (ex[i] - x);
+            if (ahead < 10 || ahead > THROW || Math.abs(ey[i] - y) > 30 || mood[i] == 9 || what[i] >= 21 && what[i] <= 43) continue;
+            if (open(x, ex[i], Math.min(y, ey[i]))) return i;
+        }
+        return -1;
+    }
+
+    private static final int THROW = 150;
+
+    /** The game's own throw over the head; whoever the thrown one meets is knocked over too (see e.f). */
+    private static void overHead(int i) throws ReflectiveOperationException {
+        short[] ex = (short[]) enemyX.get(null);
+        boolean right = Game.num("bb", 0) < ex[i];
+        ((short[]) enemyFacing.get(null))[i] = (short) (right ? 0 : 2);
+        Game.setNum("bu", i);
+        Game.setNum("bv", -1);
+        Game.run("e", i, 35);
+        boolean[] over = Game.flags("b");
+        if (over != null && i < over.length) over[i] = true;
+        Game.setNum("cd", ex[i] - 25);
+        Game.setNum("ce", ((short[]) enemyY.get(null))[i] - 50);
+        Game.setNum("cf", 50);
+        Game.setNum("cg", 50);
+        Game.setFlag("ah", !right);
+        noWeb();
+        Game.setFlag("al", true);
+        Game.setFlag("U", !right);
+        Game.setNum("bo", right ? 2 : 0);
+        Game.run("l", 34);
+        Game.setNum("bk", 0);
+    }
+
+    /** An enemy on his feet on that side, near enough to be shot at. */
+    private static boolean someoneElse(int x, int way) throws ReflectiveOperationException {
+        short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null);
+        byte[] mood = (byte[]) enemyMood.get(null);
+        for (int i = 0, n = enemies.getInt(null); i < n && i < ex.length; i++) {
+            int ahead = way * (ex[i] - x);
+            if (ahead > 0 && ahead < 220 && Math.abs(ey[i] - Game.num("bc", 0)) < 30 && mood[i] != 8 && mood[i] != 9) return true;
+        }
+        return false;
+    }
+
+    /** No wall between two places at the height of his chest. */
+    private static boolean open(int from, int to, int y) throws ReflectiveOperationException {
+        byte[] map = (byte[]) tiles.get(null);
+        int across = mapWidth.getInt(null), way = to >= from ? 1 : -1;
+        for (int column = from / TILE; way * (to / TILE - column) >= 0; column += way) {
+            int at = (y - 30) / TILE * across + column;
+            if (y < 30 || at < 0 || at >= map.length || (map[at] & SOLID) != 0) return false;
+        }
+        return true;
+    }
+
+    private static void tie(int ms, int now) throws ReflectiveOperationException {
+        short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null);
+        byte[] mood = (byte[]) enemyMood.get(null);
+        boolean still = now == WEB_SHOT;                                                  // he has not been hit meanwhile
+        if (tied >= enemies.getInt(null) && !(lifting && pushed) || mood[Math.min(tied, mood.length - 1)] == 9 && !(lifting && pushed) || !still && !pushed) { tied = -1; return; }
+        tieTime += ms;
+        if (!(lifting && pushed)) ((short[]) enemyWait.get(null))[tied] = 3000;           // he does not break free on the way
+        if (still) {
+            noWeb();
+            if (tieTime < 60) pose(23, 0);
+            else if (tieTime < 95) pose(23, 1);
+            else if (!pulling && !lifting) pose(23, 2);
+            else if (tieTime < 170) pose(55, 0);
+            else if (tieTime < 230) pose(55, 1);
+            else pose(55, tieTime < 330 ? 2 : 3);
+        }
+        if (tieTime < SHOT + 50) return;                                                  // the web is on its way
+        int t = tieTime - SHOT - 50, x = Game.num("bb", 0);
+        if (lifting) {
+            if (!pushed) {
+                pushed = true;
+                Hung h = new Hung();
+                h.x = lampX;
+                h.fromX = ex[tied];
+                h.ceiling = lampY;
+                h.from = ey[tied] - 50;
+                h.to = lampY + 26;
+                h.kind = ((byte[]) enemyKind.get(null))[tied];
+                h.mirrored = (((short[]) enemyFacing.get(null))[tied] & 2) != 0;
+                keep(h);
+                beaten(tied);
+                Game.run("g", 9);
+            }
+            if (still && t < LIFT) return;                                                // he holds the web until the enemy is up
+            tied = -1;
+            if (still) Game.run("l", 0);
+            return;
+        }
+        if (pulling) {
+            double way = Math.min(1, t / 300.0);
+            way = way * way * (3 - 2 * way);                                              // soft start, soft end
+            int to = x + side * 42;
+            tiedX = (int) Math.round(tiedFrom + (to - tiedFrom) * way);
+            if (side * (tiedX - tiedFrom) > 0) tiedX = tiedFrom;
+            ex[tied] = (short) tiedX;
+            ey[tied] = (short) (tiedY - Math.round(12 * Math.sin(way * Math.PI)));
+            if (way < 1) return;
+            ey[tied] = (short) tiedY;
+            if (slamming && still) {
+                int thrown = tied;
+                tied = -1;
+                overHead(thrown);
+                return;
+            }
+            Game.run("e", tied, 18);                                                      // dazed, right in front of him
+            ((short[]) enemyWait.get(null))[tied] = 2500;
+            Game.run("g", 9);
+            tied = -1;
+            Game.run("l", 0);
+            return;
+        }
+        if (!pushed) {
+            pushed = true;
+            Game.run("g", 9);
+            ((short[]) enemyFacing.get(null))[tied] = (short) (side > 0 ? 2 : 0);         // his back to the wall
+        }
+        if (still && t > 170) Game.run("l", 0);
+        int step = Math.max(1, Math.min(650, 350 + t * 3) * ms / 1000), front = tiedX + side * 24;
+        for (int go = 0; go < step; go++) {
+            if (!wallAt(front + side * (go + 1))) continue;
+            stick(tied, tiedX + side * go, front + side * go);
+            tied = -1;
+            if (still && Game.num("aX", 0) == WEB_SHOT) { Game.run("l", 0); }
+            return;
+        }
+        tiedX += side * step;
+        ex[tied] = (short) tiedX;
+        ey[tied] = (short) (tiedY - Math.round(14 * Math.sin(Math.min(1, t / 400.0) * Math.PI / 2)));
+        bowl(tied);
+        if (Math.abs(tiedX - tiedFrom) < FLIGHT && tiedX > Game.num("au", 0) + 30 && tiedX < Game.num("av", 1 << 20) - 30) return;
+        ey[tied] = (short) tiedY;                                                         // no wall near: he lands on the floor
+        Game.run("e", tied, 38);
+        Game.run("g", tied, 40);
+        tied = -1;
+        if (still && Game.num("aX", 0) == WEB_SHOT) Game.run("l", 0);
+    }
+
+    /** A wall there, from the knees to the chest of the one who flies? */
+    private static boolean wallAt(int x) throws ReflectiveOperationException {
+        byte[] map = (byte[]) tiles.get(null);
+        int across = mapWidth.getInt(null);
+        for (int up = 12; up <= 41; up += 14) {
+            int at = (tiedY - up) / TILE * across + x / TILE;
+            if (x < 0 || tiedY < up || at >= map.length || (map[at] & SOLID) == 0) return false;
+        }
+        return true;
+    }
+
+    /** Whoever stands in the way is knocked over. */
+    private static void bowl(int flying) throws ReflectiveOperationException {
+        short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null), facing = (short[]) enemyFacing.get(null);
+        byte[] what = (byte[]) enemyDoing.get(null), mood = (byte[]) enemyMood.get(null);
+        for (int i = Game.flag("E", false) ? 1 : 0, n = enemies.getInt(null); i < n && i < ex.length; i++) {
+            if (i == flying || Math.abs(ex[i] - tiedX) > 28 || Math.abs(ey[i] - tiedY) > 25) continue;
+            if (what[i] >= 21 && what[i] <= 43 || what[i] == 19 || mood[i] == 9) continue;
+            facing[i] = (short) (side > 0 ? 2 : 0);
+            Game.run("e", i, 38);
+            Game.run("g", i, 40);
+        }
+    }
+
+    private static void stick(int i, int x, int wall) throws ReflectiveOperationException {
+        Game.run("g", 9);
+        Game.run("x", 120);
+        short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null);
+        short[] health = (short[]) enemyHealth.get(null), full = (short[]) enemyFull.get(null);
+        ex[i] = (short) x;
+        if (((byte[]) enemyKind.get(null))[i] == 2 && health[i] * 2 > full[i]) {          // the big ones must be worn down first
+            ey[i] = (short) tiedY;
+            Game.run("e", i, 38);
+            Game.run("g", i, 60);
+            return;
+        }
+        Hung h = new Hung();
+        h.x = x;
+        h.wall = wall;
+        h.side = side;
+        h.from = ey[i];
+        h.to = tiedY - 24;
+        h.kind = ((byte[]) enemyKind.get(null))[i];
+        h.mirrored = side > 0;
+        keep(h);
+        beaten(i);
+    }
+
+    private static void keep(Hung h) throws ReflectiveOperationException {
+        h.clock = CLOCKS + next;
+        next = (next + 1) % 60;
+        Game.startClock(h.clock, ((int[]) looks.get(null))[h.kind], 17);                  // 17 = wrapped in web
+        if (hung.size() >= 60) hung.remove(0);
+        hung.add(h);
+    }
+
+    /** Stuck to a wall: threads from the wall around him, some behind and some in front. */
+    private static void drawStuck(Graphics g, Hung h, int left, int top) {
+        double in = Math.min(1, h.time / 160.0);
+        int feet = (int) Math.round(h.from + (h.to - h.from) * in) - top, x = h.x - left, wall = h.wall - left, s = h.side;
+        int shake = h.time < 260 ? (h.time / 40 & 1) * 2 : 0;                             // the blow
+        x -= s * shake;
+        int[][] threads = {{-62, 6, -44}, {-38, 10, -36}, {-14, 4, -24}, {8, 8, -12}};
+        for (int[] one : threads) thread(g, wall, feet + one[0], x - s * one[1], feet + one[2]);
+        Game.drawPerson(g, h.kind, h.clock, x, feet, h.mirrored ? 2 : 0);
+        for (int y = -50; y <= -8; y += 14) thread(g, wall, feet + y - 5, x - s * 9, feet + y + 3);
+        for (int i = 0; i < 4; i++) thread(g, wall, feet - 56 + i * 16, wall - s * (i % 2 == 0 ? 5 : 3), feet - 48 + i * 16);
+    }
+
+    private static void thread(Graphics g, int x1, int y1, int x2, int y2) {
+        g.setColor(0xD8D8D8);
+        g.drawLine(x1, y1, x2, y2);
+        g.setColor(0xA9A9B4);
+        g.drawLine(x1, y1 + 1, x2, y2 + 1);
+    }
+
+    // ---- teaching them, in the game's own talk box --------------------------------------------------
+
+    private static int quiet = 4000;                                           // since the last lesson, or since the level began
+
+    private static void teach(int ms) throws ReflectiveOperationException {
+        int now = Game.num("aX", 0), level = Game.num("ak", 0);
+        if (Game.num("U", 0) != 0 || !Game.hintsOn()) return;
+        if (tiles.get(null) != lessonIn) { lessonIn = tiles.get(null); quiet = 4000; }
+        if (quiet > 0) { quiet -= ms; return; }
+        if (level == 1 || busy() || target >= 0) return;                                  // level 1 is the game's own lesson
+        boolean under = Game.flag("R", false) && Game.flag("S", false) && (now == 0 || now == 2);
+        if (!Options.taught("hang") && under && below() >= 0) {
+            lesson("hang", "Ceiling takedown:  an enemy is below you.  Press " + (Input.label("takedown").isEmpty() ? "\u00B1" : Input.label("takedown"))
+                    + " to web him, pull him up and leave him hanging.");
+        } else if (!Options.taught("wall") && now <= 1 && !Game.flag("R", false) && Game.num("br", -1) < 0 && farWebbed() >= 0) {
+            int enemy = ((short[]) enemyX.get(null))[farWebbed()];
+            boolean right = enemy > Game.num("bb", 0);
+            char to = right ? '\u00B5' : '\u00B4', back = right ? '\u00B4' : '\u00B5';
+            lesson("wall", "This enemy is webbed.  Hold " + to + " and press \u00B1 to web him to the next wall.  Hold " + back
+                    + " and press \u00B1 to pull him to you, or to slam him into an enemy behind you.");
+        } else if (!Options.taught("lamp") && Options.taught("wall") && now <= 1 && !Game.flag("R", false) && Game.num("br", -1) < 0
+                && farWebbed() >= 0 && lamp(farWebbed())) {
+            lesson("lamp", "There is a street lamp near this webbed enemy.  Hold \u00B2 and press \u00B1 to hang him from it.");
+        } else if (!Options.taught("slam") && now <= 1 && !Game.flag("R", false) && someoneNear()) {
+            String jump = Input.label("jump");
+            lesson("slam", "Enemies close by?  Jump (" + (jump.isEmpty() || Input.hintKind().equals("original") ? "\u00B2" : jump)
+                    + "), then hold \u00B3 and press \u00B1 to slam the ground and knock them all over.");
+        }
+    }
+
+    private static Object lessonIn;
+
+    private static boolean someoneNear() throws ReflectiveOperationException {
+        short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null);
+        byte[] mood = (byte[]) enemyMood.get(null);
+        int x = Game.num("bb", 0), y = Game.num("bc", 0);
+        if (Game.flag("E", false) || ex == null) return false;
+        for (int i = 0, n = enemies.getInt(null); i < n && i < ex.length; i++) {
+            int far = Math.abs(ex[i] - x);
+            if (far > 60 && far < 170 && Math.abs(ey[i] - y) < 30 && mood[i] != 9) return true;
+        }
+        return false;
+    }
+
+    private static void lesson(String name, String text) {
+        quiet = 15_000;
+        if (Game.tell(Input.hintKind().equals("original") || Input.label("action").isEmpty() ? text : text.replace("\u00B1", Input.label("action")))) {
+            Options.teach(name);
+        }
+    }
+
+    private static void drawHung(Graphics g, int left, int top) {
+        if (target >= 0) {                                                                // the web on its way down
+            try {
+                int x = Game.num("bb", 0), y = Game.num("bc", 0) + 22;
+                int ex = ((short[]) enemyX.get(null))[target], ey = ((short[]) enemyY.get(null))[target] - 45;
+                int part = Math.min(shot, SHOT);
+                web(g, x - left, y - top, x + (ex - x) * part / SHOT - left, y + (ey - y) * part / SHOT - top);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                target = -1;
+            }
+        }
+        for (Hung h : hung) {
+            if (h.x - left < -80 || h.x - left > 1200) continue;
+            if (h.side != 0) { drawStuck(g, h, left, top); continue; }
+            double up = Math.min(1, h.time / (double) LIFT);
+            up = 1 - (1 - up) * (1 - up);                                                 // fast first, then slower
+            double feet = h.from + (h.to - h.from) * up, over = h.fromX + (h.x - h.fromX) * up;
+            // he struggles now and then; each time the bundle swings and comes to rest again
+            int since = h.time % 4200;
+            double swing = (.05 + .16 * Math.exp(-h.time / 1300.0) + .07 * Math.exp(-since / 500.0)) * Math.sin(h.time / 300.0) * up;
+            int rope = (int) Math.round(feet) - h.ceiling;
+            double hangX = over - Math.sin(swing) * rope, hangY = h.ceiling + Math.cos(swing) * rope;
+            web(g, h.x - left, h.ceiling - top, (int) Math.round(hangX) - left, (int) Math.round(hangY) + 3 - top);
+            double grown = Math.max(0, Math.min(1, (h.time - LIFT + 170) / 330.0));       // the threads close around him
+            if (grown < .85) Game.drawPerson(g, h.kind, h.clock, (int) Math.round(hangX) - left, (int) Math.round(hangY) - top, 1 | (h.mirrored ? 2 : 0));
+            if (grown <= 0) continue;
+            double size = grown < 1 ? .45 + .55 * grown + .12 * Math.sin(grown * Math.PI) : 1 + .03 * Math.exp(-since / 400.0) * Math.sin(since / 45.0);
+            g.hang(Cocoon.picture(), hangX - left, hangY - top, Cocoon.WIDE * size, Cocoon.HIGH * (grown < 1 ? .75 + .25 * grown : 1), swing);
+        }
+    }
+
+    /** A web, three lines thick like the game's own. */
+    private static void web(Graphics g, int x1, int y1, int x2, int y2) {
+        g.setColor(12632256);
+        g.drawLine(x1 - 1, y1, x2 - 1, y2);
+        g.drawLine(x1 + 1, y1, x2 + 1, y2);
+        g.setColor(14211288);
+        g.drawLine(x1, y1, x2, y2);
+    }
+
+    // ---- "up" that is not a jump --------------------------------------------------------------------
+
+    /** A dazed enemy in front of him can be kicked up into the air: that is the Up button, not Jump. */
+    static boolean kickUp() {
+        if (!Options.newKeys || Input.hintKind().equals("original") || !Game.playing()) return false;
+        boolean[] hints = Game.flags("h");
+        boolean[] blows = Game.flags("i");                                                // 4 down, 5 sideways, 6 up
+        return hints != null && blows != null && blows.length > 6 && blows[6] && !hints[3] && Game.flag("W", false) && !Game.flag("R", false);
+    }
+
+    /** Which button the game's own pictures above him stand for right now: "takedown", "up" (really up, not jump) or "" (as usual). */
+    public static String buttonShown() {
+        return showTakedown ? "takedown" : showUp || kickUp() ? "up" : "";
+    }
+
+    // ---- what is seen -----------------------------------------------------------------------------
+
+    public static boolean drawing() {
+        if (Game.num("U", 0) != 0) return Game.playing() && !hung.isEmpty() && !Game.flag("P", false);
+        return Game.playing() && (phase != NONE || sinceHit < WAVE || target >= 0 || tied >= 0 || !hung.isEmpty() || showUp || showTakedown);
+    }
+
+    /** Drawn over the finished picture: the web to the ground, and the dust that runs along the floor. */
+    public static void draw(Graphics g) {
+        int left = Game.num("ac", 0), top = Game.num("ad", 0);
+        g.setClip(0, 0, g.getClipWidth(), g.getClipHeight() - 26);                        // not over the bar at the bottom
+        if (Game.num("U", 0) != 0) {                                                      // a talk box lies over the top of the picture
+            int box = Math.max(0, Game.num("db", 0) + 1);
+            g.setClip(0, box, g.getClipWidth(), Math.max(0, g.getClipHeight() - box));
+            drawHung(g, left, top);
+            return;
+        }
+        drawHung(g, left, top);
+        if (showTakedown) {
+            Game.lettering(16);                                                           // the game's own small letters
+            Game.write(g, "Ceiling takedown", Game.num("bb", 0) - left, Game.num("bf", 0) - top - 38 - Game.lineHeight(), 17);
+        }
+        if (phase != NONE) {
+            int way = (Game.num("bo", 0) & 2) == 0 ? 1 : -1;
+            int x = Game.num("bb", 0) - left, y = Game.num("bc", 0) - top, end = floor - top;
+            boolean low = phase == HANGING && time < 100;                                 // arms still out, not up
+            for (int hand = -1; hand <= 1; hand += 2) {
+                int from = x + way * (hand < 0 ? -15 : low ? 22 : 19), height = y - (low ? 36 : 55);
+                int toX = holdX + hand * 46 - left, toY = end;
+                if (phase == HANGING && time < 80) {                                      // they shoot down
+                    toX = from + (toX - from) * time / 80;
+                    toY = height + (toY - height) * time / 80;
+                }
+                web(g, from, height, toX, toY);
+            }
+            return;
+        }
+        if (tied >= 0 && lifting && pushed) {                                             // over the lamp and down to him
+            int x = Game.num("bb", 0) - left + side * 12, y = Game.num("bc", 0) - top - 34;
+            web(g, x, y, lampX - left, lampY - top);
+        } else if (tied >= 0) {                                                       // the web to the one he throws or pulls
+            int x = Game.num("bb", 0) - left + side * (pulling && tieTime >= 170 ? 10 : 25), y = Game.num("bc", 0) - top - (pulling && tieTime >= 170 ? 34 : 25);
+            int part = Math.max(0, Math.min(SHOT, tieTime - 50));
+            web(g, x, y, x + (tiedX - left - side * 6 - x) * part / SHOT, y + (tiedY - 30 - top - y) * part / SHOT);
+        }
+        int t = sinceHit;
+        if (t >= WAVE) return;
+        if (t < 110) {                                                                    // the two webs spring back
+            for (int hand = -1; hand <= 1; hand += 2) {
+                int foot = hitX + hand * 46 - left, part = 110 - t;
+                web(g, foot, hitY - top, foot - hand * 26 * part / 110, hitY - top - 22 * part / 110);
+            }
+        }
+        int x = hitX - left, y = hitY - top, reach = REACH * t / WAVE;
+        for (int i = 0; i < 9; i++) {                                                     // small puffs close to the floor
+            int away = reach - i * 7;
+            if (away < 12) break;
+            int size = Math.max(1, (5 - i / 2) * (WAVE - t) / WAVE + 1), up = (i * 5 + 2) % 6 * t / WAVE;
+            for (int way = -1; way <= 1; way += 2) {
+                int px = x + way * away, py = y - size / 2 - up;
+                g.setColor(i % 3 == 0 ? 0xD9CDE6 : i % 3 == 1 ? 0xB9A8CC : 0x9C8BB5);
+                if (size < 3) { g.fillRect(px, py, size, size); continue; }
+                g.fillRect(px - size / 2, py - size / 2 + 1, size, size - 2);             // round: a wide and a tall piece
+                g.fillRect(px - size / 2 + 1, py - size / 2, size - 2, size);
+            }
+        }
+    }
+    // ---- the game's variables ---------------------------------------------------------------------
+
+    private static void find() {
+        canvas = Game.canvas();
+        clocks = in("c", "d", short[].class);
+        took = in("c", "j", int.class);
+        keysPressed = in("c", "x", int.class);
+        keysHeld = in("c", "y", int.class);
+        tiles = in("e", "b", byte[].class);
+        mapWidth = in("e", "ar", int.class);
+        advance = null;
+        for (Class<?> c = clocks == null ? null : clocks.getDeclaringClass(); c != null && advance == null; c = null) {
+            for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+                if (m.getName().equals("a") && m.getReturnType() == boolean.class && java.util.Arrays.equals(m.getParameterTypes(), new Class<?>[] {int.class, int.class})
+                        && !java.lang.reflect.Modifier.isStatic(m.getModifiers())) advance = m;
+            }
+        }
+        if (advance == null) missing = true; else advance.setAccessible(true);
+        enemies = in("e", "bH", int.class);
+        enemyX = in("e", "k", short[].class);
+        enemyY = in("e", "l", short[].class);
+        enemyDoing = in("e", "i", byte[].class);
+        enemyMood = in("e", "h", byte[].class);
+        enemyFacing = in("e", "r", short[].class);
+        enemyHealth = in("e", "i", short[].class);
+        enemyFull = in("e", "j", short[].class);
+        enemyKind = in("e", "e", byte[].class);
+        enemyClock = in("e", "g", short[].class);
+        enemyWebbed = in("e", "a", boolean[].class);
+        enemyWait = in("e", "f", short[].class);
+        looks = in("e", "a", int[].class);
+        decoration = in("e", "F", short[].class);
+        decorationX = in("e", "G", short[].class);
+        decorationY = in("e", "H", short[].class);
+    }
+
+    private static Field in(String owner, String name, Class<?> type) {
+        Field f = Fixes.look(canvas, owner, name, type);
+        if (f == null) missing = true;
+        return f;
+    }
+}

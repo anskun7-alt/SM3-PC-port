@@ -21,7 +21,7 @@ public class Image {
     BufferedImage shown() {
         if (hasButtons == null) hasButtons = !made && pc.KeyArt.showsButtons(pixels);
         if (!hasButtons) return pixels;
-        String now = pc.Input.hintStamp();
+        String now = pc.Input.hintStamp() + (pixels.getWidth() == 52 ? pc.Moves.buttonShown() : "");
         if (!now.equals(keyCopyFor)) {
             keyCopy = pc.Input.hintKind().equals("original") ? null : pc.KeyArt.pcVersion(pixels);
             keyCopyFor = now;

@@ -15,7 +15,7 @@ The project is free and takes no money.
 
 ## Download
 
-Get `SM3-1.2-windows.zip` from the [Releases](../../releases) page, unzip it and start
+Get `SM3-1.3-windows.zip` from the [Releases](../../releases) page, unzip it and start
 `SM3.exe`. Nothing has to be installed.
 
 1. Press **Choose game file...** and pick your own game `.jar`. The choice is remembered.
@@ -48,6 +48,27 @@ without a paid certificate: **More info**, then **Run anyway**.
 - Actions: *Quick* shortens the waits before a jump, a web and a raised gun. The animations
   and the running and jumping speed stay as they were. *Original* plays exactly as on the phone
 
+## New moves
+
+The phone game never had these. Each one is taught once, in the game, the first time it can be
+used. Settings > Display > New moves switches them off.
+
+| Move | How |
+|---|---|
+| Ground slam | In the air, hold Down and press A: a web from each hand, then feet first into the ground |
+| Wall web | With a webbed enemy further away: towards him + A webs him to the next wall |
+| Pull | With a webbed enemy further away: away from him + A pulls him over, dazed |
+| Lamp hang | With a webbed enemy near a street lamp: Up + A hangs him from it in a cocoon |
+| Slam into another | With a webbed enemy on one side and a second enemy on the other: away from the webbed one + A throws him over the head into the second |
+| Ceiling takedown | Under a ceiling with an enemy below: E pulls him up and leaves him there in a cocoon |
+
+![The ground slam](docs/screenshots/slam.jpg)
+![An enemy hanging from a street lamp](docs/screenshots/lamp.jpg)
+![An enemy webbed to a wall](docs/screenshots/wallweb.jpg)
+![The ceiling takedown](docs/screenshots/takedown.jpg)
+
+## More pictures
+
 ![A fight on a roof](docs/screenshots/fight.jpg)
 ![Climbing a wall](docs/screenshots/wall.jpg)
 ![The Display page in the game's own menu](docs/screenshots/settings.jpg)
@@ -74,6 +95,7 @@ Your game file is never changed: the fixes are applied in memory while it runs.
 | Arrow keys | move, climb, menus |
 | S or Space | jump, swing, jump off a wall |
 | A or Enter | punch, shoot web, OK |
+| E | ceiling takedown |
 | D | the word at the bottom left (Select, Skip, Play) |
 | Esc | pause; Back in menus |
 | F11 | full screen |
@@ -84,6 +106,7 @@ Your game file is never changed: the fixes are applied in memory while it runs.
 | Stick or D-pad | move, climb |
 | A (Cross) | jump, swing |
 | X (Square) | punch, shoot web |
+| RB (R1) | ceiling takedown |
 | B (Circle) | back |
 | Y (Triangle) | skip |
 | Start (Options) | pause |
@@ -97,6 +120,7 @@ Each version has its own branch: `web-1`, then `web-2`, and so on.
 | Branch | Version |
 |---|---|
 | `web-1` | 1.2, the first public version |
+| `web-2` | 1.3, new moves |
 
 ## Building
 
@@ -107,7 +131,7 @@ You need Windows and a Java JDK, version 22 or newer, on the PATH (or set `JDK_H
 
 How it works: `src\javax\microedition` is a small version of the phone's Java library written
 for the PC, and `src\pc` holds everything that is new. `GameLoader` adjusts the game while it
-loads, `Fixes` holds the bug fixes, `Input` the keys and `Pads` the controllers.
+loads, `Fixes` holds the bug fixes, `Moves` the new moves, `Input` the keys and `Pads` the controllers.
 
 ## Found a bug?
 

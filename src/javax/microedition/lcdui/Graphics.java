@@ -158,6 +158,19 @@ public class Graphics {
         g.drawChars(data, off, len, x, y);
     }
 
+    /** A picture of any size, for the new moves (pc.Moves): hung by the middle of its top, size in game pixels, turned around that point. */
+    public void hang(BufferedImage picture, double x, double y, double wide, double high, double turn) {
+        tiles = 0;
+        Graphics2D q = (Graphics2D) g.create();
+        q.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        q.translate(x, y);
+        q.rotate(turn);
+        q.translate(-wide / 2, 0);
+        q.scale(wide / picture.getWidth(), high / picture.getHeight());
+        q.drawImage(picture, 0, 0, null);
+        q.dispose();
+    }
+
     public void drawImage(Image img, int x, int y, int anchor) {
         tiles = 0;
         x = anchorX(x, img.getWidth(), anchor);

@@ -324,7 +324,7 @@ public final class GameLoader extends ClassLoader {
 
     /** Every pause of the game's loop comes here (see patchSleep). */
     public static void sleep(long ms) throws InterruptedException {
-        if (ms == 20) Fixes.step();                // once in every picture, after the game has moved everything
+        if (ms == 20) { Moves.step(); Fixes.step(); }   // once in every picture, after the game has moved everything
         boolean smooth = Options.smooth;
         shortestFrame(smooth ? 10 : 20);
         if (!smooth || ms != 20) {                 // 20 = the fixed pause in every picture

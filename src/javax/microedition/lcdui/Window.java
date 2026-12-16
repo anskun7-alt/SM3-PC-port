@@ -113,9 +113,12 @@ public final class Window {
             java.awt.Graphics2D g2 = back.createGraphics();
             try { pc.PcMenu.after(new Graphics(g2, W, H, scale, back)); } finally { g2.dispose(); }
         }
+        // a new move: its web and dust go on a copy, so the game's own picture stays as it drew it
+        boolean move = pc.Moves.drawing();
         synchronized (lock) {
             java.awt.Graphics2D g = front.createGraphics();
             g.drawImage(back, 0, 0, null);
+            if (move) pc.Moves.draw(new Graphics(g, W, H, scale, front));
             g.dispose();
         }
         if (panel != null) panel.repaint();

@@ -12,3 +12,7 @@ RULES FOR A PICTURE
 
 A picture that is not here is simply shown as the original.
 A picture that cannot be used is listed in "problems.txt" here, with the reason.
+
+ONE EXTRA PICTURE: cocoon.png
+  The cocoon an enemy hangs in (new moves). Any size, about twice as high as wide,
+  upright, the thread at the top, see-through around it. Without it a drawn one is used.

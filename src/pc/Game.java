@@ -108,6 +108,60 @@ public final class Game {
         }
     }
 
+    /** One of the game's lists of yes-or-no values (class e), for example "h" = the buttons shown above the player. */
+    public static boolean[] flags(String name) {
+        try {
+            if (canvas() == null) return null;
+            Field f = field(classE, name, boolean[].class);
+            return f == null ? null : (boolean[]) f.get(Modifier.isStatic(f.getModifiers()) ? null : canvas);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Starts an animation: which clock, which set of pictures, which animation in it. */
+    static void startClock(int clock, int set, int animation) {
+        if (canvas() != null) call(classC, canvas, "b", new Class<?>[] {int.class, int.class, int.class}, clock, set, animation);
+    }
+
+    private static Method drawMethod;
+    private static Object drawnBy;
+
+    /** Draws an enemy of a kind (0, 1, 2) wrapped in web, as the game does. way: 1 = upside down, 2 = mirrored. */
+    static void drawPerson(Graphics g, int kind, int clock, int x, int y, int way) {
+        try {
+            if (canvas() == null) return;
+            Object[] pictures = pictures(kind == 0 ? "s" : kind == 1 ? "t" : "v"), webs = pictures("h");
+            if (pictures == null) return;
+            if (drawMethod == null || drawnBy != classC) {
+                drawnBy = classC;
+                drawMethod = null;
+                for (Method m : classC.getDeclaredMethods()) {
+                    Class<?>[] p = m.getParameterTypes();
+                    if (m.getName().equals("a") && p.length == 6 && p[0] == Graphics.class && p[1].isArray()
+                            && p[1].getComponentType().getName().equals("b")) { m.setAccessible(true); drawMethod = m; }
+                }
+            }
+            if (drawMethod == null) return;
+            drawMethod.invoke(canvas, g, pictures, clock, x, y, way);
+            if (webs != null && webs.length > 245 && webs[245] != null) {
+                call(webs[245].getClass(), webs[245], "a", new Class<?>[] {Graphics.class, int.class, int.class, int.class}, g, x, y, way);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // not drawn
+        }
+    }
+
+    private static Object[] pictures(String name) throws ReflectiveOperationException {
+        for (Field f : classE.getDeclaredFields()) {
+            if (f.getName().equals(name) && f.getType().isArray() && f.getType().getComponentType().getName().equals("b")) {
+                f.setAccessible(true);
+                return (Object[]) f.get(Modifier.isStatic(f.getModifiers()) ? null : canvas);
+            }
+        }
+        return null;
+    }
+
     /** One of the game's lists of menu words (its variables e, g, i ...). */
     public static String[] words(String name) {
         try {
@@ -251,6 +305,21 @@ public final class Game {
         }
     }
 
+    /** One of the game's own yes-or-no questions (a routine that takes nothing), for example k(). */
+    public static boolean ask(String name, boolean otherwise) {
+        try {
+            if (canvas() == null) return otherwise;
+            for (Method m : classE.getDeclaredMethods()) {
+                if (!m.getName().equals(name) || m.getParameterCount() != 0 || m.getReturnType() != boolean.class) continue;
+                m.setAccessible(true);
+                return (Boolean) m.invoke(Modifier.isStatic(m.getModifiers()) ? null : canvas);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // not known
+        }
+        return otherwise;
+    }
+
     /** One of the game's own routines that takes yes or no. */
     public static void run(String name, boolean flag) {
         if (canvas() != null) call(classE, canvas, name, new Class<?>[] {boolean.class}, flag);
@@ -277,6 +346,38 @@ public final class Game {
             return s == null ? "" : s.toString();
         } catch (ReflectiveOperationException | RuntimeException e) {
             return "";
+        }
+    }
+
+    /**
+     * Shows a text in the game's own talk box, as its lessons do. The box reads from the game's list
+     * of texts; number 251 is an empty one, and is empty again afterwards.
+     */
+    static boolean tell(String text) {
+        try {
+            if (canvas() == null) return false;
+            Field list = field(classC, "a", String[].class), who = field(classE, "s", int[].class), what = field(classE, "t", int[].class);
+            if (list == null || who == null || what == null) return false;
+            String[] texts = (String[]) list.get(canvas);
+            int[] speakers = (int[]) who.get(null), numbers = (int[]) what.get(null);
+            if (texts == null || texts.length <= 251) return false;
+            String before = texts[251];
+            texts[251] = text;
+            java.util.Arrays.fill(speakers, 0);
+            java.util.Arrays.fill(numbers, 0);
+            numbers[0] = 251;
+            setFlag("aK", false);
+            setNum("U", 1);
+            setFlag("aD", true);
+            setFlag("aX", true);
+            call(classE, null, "a", new Class<?>[] {int[].class, int[].class}, speakers, numbers);
+            setNum("dc", 0);
+            setNum("db", 0);
+            ask("g", false);                                              // reads the first page (the other g() saves the game)
+            texts[251] = before;
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
         }
     }
 

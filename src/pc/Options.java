@@ -26,6 +26,10 @@ public final class Options {
     public static volatile boolean smooth = false;
     /** true = the waits before an action (jump, web, a raised gun) are a little shorter; false = as on the phone. */
     public static volatile boolean quick = true;
+    /** Our own new moves (the ground slam ...); false = only the moves the phone game had. */
+    public static volatile boolean moves = true;
+    /** The new moves whose lesson has been shown ("slam hang wall"): each is taught once. (Above the reading of the file, or it is emptied again.) */
+    private static String lessons = "";
     /** Button hints: auto (what you are playing with), original (the phone's symbols), keyboard, xbox, playstation. */
     public static volatile String hints = "auto";
     public static volatile boolean fullScreen = false;
@@ -48,8 +52,8 @@ public final class Options {
 
     public static final String[] WINDOWS = {"fit", "1280x720", "1600x900", "1920x1080", "2560x1440"};
     public static final String[] HINTS = {"auto", "keyboard", "xbox", "playstation", "original"};
-    public static final String[] PAD_ACTIONS = {"jump", "punch", "back", "skip", "pause"};
-    private static final String[] PAD_USUAL = {"A", "X", "B", "Y", "START"};
+    public static final String[] PAD_ACTIONS = {"jump", "punch", "back", "skip", "pause", "takedown"};
+    private static final String[] PAD_USUAL = {"A", "X", "B", "Y", "START", "RB"};
 
     private static File file() { return Home.file("options.txt", "sm3.options"); }
 
@@ -61,6 +65,17 @@ public final class Options {
     public static void usualPad() {
         for (int i = 0; i < PAD_ACTIONS.length; i++) pad.put(PAD_ACTIONS[i], PAD_USUAL[i]);
     }
+
+
+    static boolean taught(String move) { return (" " + lessons + " ").contains(" " + move + " "); }
+
+    static void teach(String move) {
+        if (taught(move)) return;
+        lessons = (lessons + " " + move).trim();
+        save();
+    }
+
+    static void teachAgain() { lessons = ""; }
 
     private static void load() {
         File f = file();
@@ -82,6 +97,8 @@ public final class Options {
                     case "screen": wide = !value.equals("original"); break;
                     case "controls": newKeys = value.equals("new"); break;
                     case "smooth": smooth = on; break;
+                    case "new moves": moves = on; break;
+                    case "lessons seen": lessons = value; break;
                     case "actions": quick = !value.equals("original"); break;
                     case "pc keys": hints = on ? "auto" : "original"; break;          // the older name
                     case "button hints": if (has(HINTS, value)) hints = value; break;
@@ -129,6 +146,8 @@ public final class Options {
         lines.add(line("picture", sharp ? "sharp" : "smooth", "sharp = crisp pixels, smooth = softened"));
         lines.add(line("smooth", onOff(smooth), "on = 60 pictures a second, off = the game's own pace"));
         lines.add(line("actions", quick ? "quick" : "original", "quick = jumps, webs and guns start a little sooner, original = as on the phone"));
+        lines.add(line("new moves", onOff(moves), "on = the moves added on the PC (ground slam, wall web, ceiling takedown), off = only the game's own"));
+        lines.add(line("lessons seen", lessons, "new moves already explained in the game; empty = explain them again"));
         lines.add(line("graphics", enhanced ? "enhanced" : "original", "enhanced = the pictures in the textures folder, drawn in more detail"));
         lines.add(line("detail", detail == 0 ? "auto" : String.valueOf(detail), "enhanced graphics: auto, or 1 to 4 times the original detail"));
         lines.add(line("music", String.valueOf(music), "0 to 10"));

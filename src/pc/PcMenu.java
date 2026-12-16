@@ -350,7 +350,7 @@ public final class PcMenu {
         r.add(new Row(backWord(), "", PcMenu::back, null));
     }
 
-    private static final String[][] KEY_NAMES = {{"jump", "JUMP"}, {"action", "PUNCH"}, {"select", "SKIP"}, {"back", "PAUSE"},
+    private static final String[][] KEY_NAMES = {{"jump", "JUMP"}, {"action", "PUNCH"}, {"select", "SKIP"}, {"back", "PAUSE"}, {"takedown", "TAKEDOWN"},
                                                  {"up", "UP"}, {"down", "DOWN"}, {"left", "LEFT"}, {"right", "RIGHT"}};
 
     private static void keys(List<Row> r) {
@@ -359,11 +359,11 @@ public final class PcMenu {
             r.add(new Row(word(k[1]) + ": " + (waiting ? word("PRESS A KEY") : Keys.chosen(k[0])),
                     word("Enter, then the key you want"), () -> waitingFor = "key " + k[0], null));
         }
-        r.add(new Row(word("USUAL KEYS"), word("A punch, S jump, D skip, Esc pause"), () -> { Keys.usual(); Input.changed(); }, null));
+        r.add(new Row(word("USUAL KEYS"), word("A punch, S jump, E takedown, D skip, Esc pause"), () -> { Keys.usual(); Input.changed(); }, null));
         r.add(new Row(backWord(), "", PcMenu::back, null));
     }
 
-    private static final String[][] PAD_NAMES = {{"jump", "JUMP"}, {"punch", "PUNCH"}, {"back", "BACK"}, {"skip", "SKIP"}, {"pause", "PAUSE"}};
+    private static final String[][] PAD_NAMES = {{"jump", "JUMP"}, {"punch", "PUNCH"}, {"back", "BACK"}, {"skip", "SKIP"}, {"pause", "PAUSE"}, {"takedown", "TAKEDOWN"}};
 
     private static void pad(List<Row> r) {
         String kind = Input.controller().isEmpty() ? (Input.hintKind().equals("playstation") ? "playstation" : "xbox") : Input.controller();
@@ -393,6 +393,8 @@ public final class PcMenu {
         Runnable quick = () -> { Options.quick = !Options.quick; Options.save(); };
         r.add(new Row(word("ACTIONS") + ": " + word(Options.quick ? "QUICK" : "ORIGINAL"),
                 Options.quick ? word("Jumps, webs and guns start a little sooner") : word("As on the phone"), quick, d -> quick.run()));
+        Runnable moves = () -> { Options.moves = !Options.moves; if (Options.moves) Options.teachAgain(); Options.save(); };
+        r.add(new Row(word("NEW MOVES") + ": " + onOff(Options.moves), word("Ground slam, wall web, ceiling takedown"), moves, d -> moves.run()));
         Runnable enhanced = () -> { Options.enhanced = !Options.enhanced; Options.save(); if (Options.enhanced) Textures.rescan(); };
         int found = Options.enhanced ? Textures.count() : 0;
         r.add(new Row(word("GRAPHICS") + ": " + word(Options.enhanced ? "ENHANCED" : "ORIGINAL"),
@@ -455,6 +457,7 @@ public final class PcMenu {
         {"PUNCH", "COUP", "PUGNO", "SCHLAG", "GOLPE", "SOCO"},
         {"SKIP", "PASSER", "SALTA", "WEITER", "OMITIR", "SALTAR"},
         {"PAUSE", "PAUSE", "PAUSA", "PAUSE", "PAUSA", "PAUSA"},
+        {"TAKEDOWN", "PRISE AU PLAFOND", "PRESA DAL SOFFITTO", "DECKENGRIFF", "ATAQUE DEL TECHO", "ATAQUE DO TETO"},
         {"UP", "HAUT", "SU", "HOCH", "ARRIBA", "CIMA"},
         {"DOWN", "BAS", "GIU", "RUNTER", "ABAJO", "BAIXO"},
         {"LEFT", "GAUCHE", "SINISTRA", "LINKS", "IZQUIERDA", "ESQUERDA"},
@@ -474,6 +477,7 @@ public final class PcMenu {
         {"MOTION", "MOUVEMENT", "MOVIMENTO", "BEWEGUNG", "MOVIMIENTO", "MOVIMENTO"},
         {"SMOOTH", "FLUIDE", "FLUIDO", "FLUSSIG", "FLUIDO", "FLUIDO"},
         {"ACTIONS", "ACTIONS", "AZIONI", "AKTIONEN", "ACCIONES", "ACOES"},
+        {"NEW MOVES", "NOUVEAUX COUPS", "NUOVE MOSSE", "NEUE ANGRIFFE", "GOLPES NUEVOS", "GOLPES NOVOS"},
         {"QUICK", "RAPIDES", "RAPIDE", "SCHNELL", "RAPIDAS", "RAPIDAS"},
         {"GRAPHICS", "GRAPHISMES", "GRAFICA", "GRAFIK", "GRAFICOS", "GRAFICOS"},
         {"ENHANCED", "AMELIORES", "MIGLIORATA", "VERBESSERT", "MEJORADOS", "MELHORADOS"},

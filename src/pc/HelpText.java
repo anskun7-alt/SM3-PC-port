@@ -94,7 +94,8 @@ final class HelpText {
             }
             lines[i] = head + rest;
         }
-        return String.join("|", lines);
+        String all = String.join("|", lines);
+        return Options.moves ? all + "|" + DOWN + " + " + ACTION + ": Slam the ground when in the air.|" + Input.label("takedown") + ": Ceiling takedown: web an enemy below when under a ceiling and leave him hanging.|" + LEFT + " or " + RIGHT + " + " + ACTION + ": With a webbed enemy further away: towards him webs him to the next wall, away from him pulls him to you, or slams him into an enemy behind you.|" + UP + " + " + ACTION + ": Hang a webbed enemy from a street lamp near him." : all;
     }
 
     /** A phone digit standing alone ("press 2 again") becomes that button. */

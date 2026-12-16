@@ -74,6 +74,7 @@ public final class Input {
         if (button.equals(p.get("back"))) return PAD_BACK;
         if (button.equals(p.get("skip"))) return Keys.SELECT;
         if (button.equals(p.get("pause"))) return Keys.BACK;
+        if (button.equals(p.get("takedown"))) return Keys.TAKEDOWN;
         return 0;
     }
 
@@ -90,6 +91,7 @@ public final class Input {
             } else if (!held.containsKey(id)) {
                 if (meaning == Keys.JUMP && padButton == null && !Options.newKeys) meaning = BOTH;
                 held.put(id, new int[] {meaning, meaning == 0 ? 0 : button(meaning)});
+                if (meaning == Keys.TAKEDOWN) takedownAt = System.nanoTime();
                 if ((meaning == Keys.JUMP || meaning == PAD_JUMP) && clinging()) letGoSince = System.nanoTime();
             }
             tell();
@@ -132,7 +134,7 @@ public final class Input {
             case Keys.UP: return upWorks() ? Keys.UP : 0;
             case PAD_JUMP: return !freePlay() ? Keys.ACTION : clinging() || swinging() ? 0 : Keys.UP;
             case PAD_BACK: return freePlay() ? 0 : Keys.BACK;
-            case TAKEN: return 0;
+            case TAKEN: case Keys.TAKEDOWN: return 0;
             default: return meaning;
         }
     }
@@ -145,8 +147,30 @@ public final class Input {
     /** On a wall or swinging, "up" climbs and swings higher; standing or in the air it would jump. */
     private static boolean upWorks() {
         if (!freePlay()) return true;
-        return Game.flag("R", false) || swinging();              // on a wall or ceiling, or swinging
+        return Game.flag("R", false) || swinging() || Moves.kickUp();   // on a wall or ceiling, swinging, or kicking an enemy up
     }
+
+    /** Is an "up" key or button down right now, whether or not the game is told? */
+    static boolean upHeld() {
+        synchronized (lock) {
+            for (int[] h : held.values()) if (h[0] == Keys.UP || h[0] == BOTH) return true;
+            return false;
+        }
+    }
+
+    private static long takedownAt;
+
+    /** Was the takedown key or button pressed just now? (Told once.) */
+    static boolean takedown() {
+        synchronized (lock) {
+            boolean now = takedownAt != 0 && System.nanoTime() - takedownAt < 150_000_000L;
+            takedownAt = 0;
+            return now;
+        }
+    }
+
+    /** Is there a takedown button of its own? The original keyboard keys have none: there it is the action button. */
+    static boolean ownTakedown() { return Options.newKeys || !last.equals("keyboard"); }
 
     private static boolean swinging() {
         int state = Game.num("aX", 0);
@@ -220,7 +244,7 @@ public final class Input {
             String kind = hintKind();
             StringBuilder b = new StringBuilder(kind);
             if (!kind.equals("original")) {
-                for (String a : new String[] {"jump", "action", "select", "back", "up", "down", "left", "right"}) b.append('|').append(label(a));
+                for (String a : new String[] {"jump", "action", "select", "back", "takedown", "up", "down", "left", "right"}) b.append('|').append(label(a));
             }
             stamp = s = b.toString();
         }
@@ -234,6 +258,7 @@ public final class Input {
             switch (action) {
                 case "jump": return padName(kind, Options.pad.get("jump"));
                 case "action": return padName(kind, Options.pad.get("punch"));
+                case "takedown": return padName(kind, Options.pad.get("takedown"));
                 case "select": return padName(kind, Options.pad.get("skip"));
                 case "back": return padName(kind, Options.pad.get("pause"));
                 case "menu back": return padName(kind, Options.pad.get("back"));

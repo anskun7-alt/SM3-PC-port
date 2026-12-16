@@ -45,6 +45,7 @@ public final class Fixes {
             if (canvas != Game.canvas()) find();
             if (missing) return;
             int ms = took.getInt(canvas);
+            ball(ms);
             inTheAir();
             web(ms);
             thrown(ms);
@@ -52,8 +53,12 @@ public final class Fixes {
             apart(ms);
             if (Options.quick) quicker(ms);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            missing = true;
-            Home.log("fixes: the game is not what was expected - its own rules are kept", e);
+            // one bad picture is passed over; only a game that is really different keeps its own rules
+            if (faults++ == 0) Home.log("fixes: a repair could not be done in this picture", e);
+            if (faults > 200) {
+                missing = true;
+                Home.log("fixes: the game is not what was expected - its own rules are kept");
+            }
         }
     }
 
@@ -72,6 +77,7 @@ public final class Fixes {
                 putBack = 0;
                 return;
             }
+            if (Moves.busy()) return;
             int now = doing.getInt(null);
             boolean air = now == 8 || now == 10 || now == 11 || now == 16 || now == 19 || now == 20;
             int way = keysHeld.getInt(canvas) & LEFT_RIGHT;
@@ -84,6 +90,21 @@ public final class Fixes {
             keysPressed.setInt(canvas, keysPressed.getInt(canvas) | missed);
             putBack = way;
         }
+    }
+
+    private static int faults, stillFor, ballX, ballY;
+
+    /** A web ball that flies but does not move any more, for whatever reason, is taken away. */
+    private static void ball(int ms) throws ReflectiveOperationException {
+        int x = Game.num("bz", 0), y = Game.num("bA", 0);
+        stillFor = webFlies.getBoolean(null) && Game.num("U", 0) == 0 && x == ballX && y == ballY ? stillFor + ms : 0;
+        ballX = x;
+        ballY = y;
+        if (stillFor <= 150) return;
+        stillFor = 0;
+        webFlies.setBoolean(null, false);
+        webEnded.setBoolean(null, true);
+        if (enemyHeld.getInt(null) < 0 && thingHeld.getInt(null) < 0) webHeld.setBoolean(null, false);
     }
 
     private static void web(int ms) throws ReflectiveOperationException {
@@ -252,11 +273,11 @@ public final class Fixes {
      */
     private static int playerExtra(int doing) {                        // extra time, in hundredths
         switch (doing) {
-            case 7: return Game.flag("ap", false) ? 40 : 80;           // the crouch before a jump (in the black suit a second tap counts here)
+            case 7: return Game.flag("ap", false) ? 40 : 100;           // the crouch before a jump (in the black suit a second tap counts here)
             case WEB_WIND_UP: return 50;
-            case 22: return 40;                                        // reaching for a swing
-            case 6: return 50;                                         // landing
-            case 2: case 4: return 40;                                 // turning, stopping
+            case 22: return 55;                                        // reaching for a swing
+            case 6: return 85;                                         // landing
+            case 2: case 4: return 65;                                 // turning, stopping
             case 41: case 42: return 35;                               // getting up
             default: return 0;
         }
@@ -323,12 +344,17 @@ public final class Fixes {
     }
 
     private static Field in(String owner, String name, Class<?> type) {
+        Field f = look(canvas, owner, name, type);
+        if (f == null) missing = true;
+        return f;
+    }
+
+    static Field look(Object canvas, String owner, String name, Class<?> type) {
         Class<?> k = canvas.getClass();
         while (k != null && !k.getName().equals(owner)) k = k.getSuperclass();
         if (k != null) for (Field f : k.getDeclaredFields()) {
             if (f.getName().equals(name) && f.getType() == type) { f.setAccessible(true); return f; }
         }
-        missing = true;
         Home.log("fixes: variable " + owner + "." + name + " was not found - the game's own rules are kept");
         return null;
     }

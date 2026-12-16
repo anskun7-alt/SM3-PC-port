@@ -30,6 +30,9 @@ public final class Keys {
     /** Not a phone key: the jump button of the new keys and of controllers (see Input). */
     public static final int JUMP = -101;
 
+    /** Not a phone key either: the ceiling takedown (see Moves). */
+    public static final int TAKEDOWN = -105;
+
     /** action name, what it stands for, the usual PC keys, a note for the file. */
     private static final String[][] ACTIONS = {
         {"up",     "-1",   "UP",       "menu up, swing higher, climb"},
@@ -40,9 +43,10 @@ public final class Keys {
         {"action", "-5",   "A, ENTER", "punch, shoot web, OK, close a talk box"},
         {"select", "-6",   "D",        "the word at the bottom left: Select, Skip, Play"},
         {"back",   "-7",   "ESC",      "pause menu while playing; the word at the bottom right: Back, Exit"},
+        {"takedown", "-105", "E",      "ceiling takedown: web an enemy below and leave him hanging"},
     };
     /** The actions the player can give another key in the game, in the order they are listed. */
-    public static final String[] CHANGEABLE = {"jump", "action", "select", "back", "up", "down", "left", "right"};
+    public static final String[] CHANGEABLE = {"jump", "action", "select", "back", "takedown", "up", "down", "left", "right"};
 
     private static Map<String, List<String>> chosen;          // action -> key names, new set
     private static Map<Integer, Integer> keys;                // PC key -> what it stands for, new set
@@ -58,7 +62,7 @@ public final class Keys {
         ready();
         if (!Options.newKeys) {
             switch (action) {
-                case "action": return "ENTER";
+                case "action": case "takedown": return "ENTER";
                 case "select": return "Q";
                 case "back": return "ESC";
                 case "jump": return "UP";
@@ -179,6 +183,7 @@ public final class Keys {
             if (up.isEmpty()) up.add("UP");
             write = true;
         }
+        if (!write && !read.containsKey("takedown")) write = true;                        // a file from before this key
         index();
         if (write) write();
     }
@@ -252,7 +257,7 @@ public final class Keys {
         lines.add("# Delete this file to get the usual keys back.");
         lines.add("");
         for (String[] a : ACTIONS) {
-            String line = String.format("%-7s= %s", a[0], String.join(", ", chosen.get(a[0])));
+            String line = String.format("%-9s= %s", a[0], String.join(", ", chosen.get(a[0])));
             lines.add(a[3].isEmpty() ? line : String.format("%-28s# %s", line, a[3]));
         }
         try {

@@ -178,6 +178,7 @@ public final class Textures {
             String base = n.substring(0, n.length() - 4);
             Known k = byName.get(base.toLowerCase());
             if (k == null && base.toLowerCase().startsWith("main menu")) continue;      // the wide main menu, see wideMenu
+            if (k == null && base.equalsIgnoreCase("cocoon")) continue;                  // for the new moves, see Cocoon
             if (k == null) {
                 problems.put(n, "is not one of the game's pictures (check the file name)");
                 continue;

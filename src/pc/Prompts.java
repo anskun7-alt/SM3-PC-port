@@ -13,7 +13,7 @@ import javax.microedition.lcdui.Graphics;
 public final class Prompts {
     private Prompts() { }
 
-    static final int ACTION = 0, UP = 1, RIGHT = 2, DOWN = 3, LEFT = 4, TAKEDOWN = 5;      // 0 to 4: the game's own order of the pictures
+    static final int ACTION = 0, UP = 1, RIGHT = 2, DOWN = 3, LEFT = 4, WEB = 5, FINISH = 10;      // 0 to 4: the game's own order of the pictures
     private static final int[] HINT = {5, 1, 4, 2, 3};                                     // where the game keeps each of them in its list h
     private static final int LINE = 14, MOST = 4;
 
@@ -47,8 +47,9 @@ public final class Prompts {
         boolean twice = Game.flag("bd", false);                                            // the game asks for the same button twice
         for (int b : new int[] {LEFT, UP, DOWN, RIGHT, ACTION}) {
             if (!h[HINT[b]]) continue;
-            own[n++] = b;
-            if (twice) own[n++] = b;
+            int shown = b == ACTION && webMeant(twice) ? WEB : b;
+            own[n++] = shown;
+            if (twice) own[n++] = shown;
         }
         if (mine.isEmpty() && (n == 0 || Input.hintKind().equals("original") || Game.button(null, 0, true, 0, 0) == 0)) {
             rows = List.of();                                                              // the game shows its own
@@ -60,9 +61,15 @@ public final class Prompts {
         hints = h;
         kept = h.clone();
         if (Game.num("ak", 0) == 1) {                                                      // the first level listens only to buttons it shows
-            for (Row r : mine) for (int b : r.buttons) kept[b == TAKEDOWN ? 5 : HINT[b]] = true;
+            for (Row r : mine) for (int b : r.buttons) kept[HINT[b % 5]] = true;
         }
         java.util.Arrays.fill(h, false);                                                   // the game draws none itself
+    }
+
+    /** The game asks for its one round button. It means the web when he holds someone on it, or when it asks for it twice. */
+    private static boolean webMeant(boolean twice) {
+        int now = Game.num("aX", 0);
+        return Input.ownWeb() && (twice || now == 23 || now == 24);
     }
 
     /** The picture is drawn: the game gets its list back. */
@@ -75,7 +82,7 @@ public final class Prompts {
     /** A dazed enemy in front of him can be kicked up into the air: that is the Up button, not Jump. */
     static boolean kickUp() { return kick && Options.newKeys && !Input.hintKind().equals("original") && Game.playing(); }
 
-    /** Which button the small picture stands for while it is drawn: "takedown", "up" (really up, not jump) or "". */
+    /** Which button the small picture stands for while it is drawn: "web", "takedown", "up" (really up, not jump) or "". */
     public static String buttonShown() { return special.isEmpty() && Input.climbs() ? "up" : special; }
 
     public static boolean drawing() { return !rows.isEmpty() && Game.playing() && Game.num("U", 0) == 0; }
@@ -115,7 +122,7 @@ public final class Prompts {
     }
 
     private static int button(Graphics g, int b, boolean lit, int x, int y, boolean together) {
-        special = b == TAKEDOWN ? "takedown" : b == UP && (together || kickUp()) ? "up" : "";
+        special = b == WEB ? "web" : b == FINISH ? "takedown" : b == UP && (together || kickUp()) ? "up" : "";
         int w = Game.button(g, b % 5, lit, x, y);
         special = "";
         return w;

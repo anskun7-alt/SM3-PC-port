@@ -17,7 +17,7 @@ dir /s /b src\*.java > build\sources.txt
 copy /y src\pc\pictures.txt build\classes\pc\pictures.txt >nul
 "%JDK%jar" --create --file build\input\sm3.jar -C build\classes . || (pause & exit /b 1)
 
-"%JDK%jpackage" --type app-image --name SM3 --app-version 1.4 ^
+"%JDK%jpackage" --type app-image --name SM3 --app-version 1.5 ^
   --input build\input --main-jar sm3.jar --main-class Launcher --icon icon.ico ^
   --java-options "--enable-native-access=ALL-UNNAMED" ^
   --add-modules java.base,java.desktop ^

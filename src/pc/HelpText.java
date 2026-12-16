@@ -35,6 +35,10 @@ final class HelpText {
 
         String text = new String(file, StandardCharsets.ISO_8859_1);
         String[] pages = text.split("\\[\r\n", -1);
+        String web = Input.ownWeb() ? Input.label("web") : "";
+        if (!web.isEmpty() && pages.length > 278) {
+            for (int i : new int[] {172, 235, 240, 267, 268, 278}) pages[i] = pages[i].replace(String.valueOf(ACTION), web);      // what these teach is the web
+        }
         for (int i = 0; i < pages.length; i++) {
             String p = pages[i];
             if (p.indexOf('|') >= 0 && p.indexOf(ACTION) >= 0) pages[i] = help(p, pad, jumpIsUp ? null : jump);
@@ -93,9 +97,23 @@ final class HelpText {
                         + "|" + UP + gap + ": Crawl up when crawling on walls.  Swing higher.";
             }
             lines[i] = head + rest;
+            String web = Input.ownWeb() ? Input.label("web") : "";
+            String[] says = rest.substring(1).trim().split("(?<=[.!])\\s+");
+            if (part == 3 && head.indexOf(ACTION) >= 0 && !web.isEmpty() && says.length == 3) {      // "shoot webballs. Double tap: webline. Melee attacks ...": two buttons now
+                lines[i] = head + ": " + says[2] + "|" + web + gap + ": " + says[0] + "  " + says[1];
+            }
         }
         String all = String.join("|", lines);
-        return Options.moves ? all + "|" + DOWN + " + " + ACTION + ": Slam down on an enemy when in the air.|" + Input.label("takedown") + ": Under a ceiling with an enemy below: ceiling takedown (red suit, he is left hanging in a cocoon) or ceiling smash (black suit).  In front of a dazed enemy: web him up (red suit) or ground pound (black suit).|" + LEFT + " or " + RIGHT + " + " + ACTION + ": With a webbed enemy further away: towards him webs him to the next wall (black suit: smashes him into it), away from him pulls him to you, or slams him into an enemy behind you.  A dazed enemy in front of you is thrown into those behind him.|" + UP + " + " + ACTION + ": Red suit: hang a webbed enemy from a street lamp near him." : all;
+        if (!Options.moves) return all;
+        String w = Input.ownWeb() && !Input.label("web").isEmpty() ? Input.label("web") : String.valueOf(ACTION);
+        String t = Input.ownWeb() && Input.padShown() && !Input.label("takedown").isEmpty() ? Input.label("takedown") : w;
+        return all + "|" + DOWN + " + " + w + ": Slam down on an enemy when in the air.|"
+                + DOWN + " + " + t + ": Black suit: ground pound on a dazed enemy in front of you.|"
+                + t + ": Under a ceiling with an enemy below: ceiling takedown (red suit) or ceiling smash (black suit).  Red suit: wraps up a dazed enemy in front of you.|"
+                + w + ": Catches rockets and bombs that fly at you and sends them back.|"
+                + LEFT + " or " + RIGHT + " + " + w + ": Towards a webbed enemy: webs him to the next wall (black suit: smashes him into it).  Away from him: yanks him to you, or slams him into an enemy behind you.|"
+                + UP + " + " + w + ": Red suit: hangs a webbed enemy from a street lamp near him."
+                + (Input.ownWeb() ? "|Combos: " + ACTION + ACTION + w + " web in the face.  " + ACTION + ACTION + ACTION + w + " to the next wall.  " + ACTION + ACTION + ACTION + ACTION + w + " over the head.|" + Input.label("web") + " and " + Input.label("takedown") + " together, in the air: Black suit: down to the floor, and venom spikes out of it.|" + UP + " + " + Input.label("takedown") + ": Black suit: pulls everyone in and bursts into spikes.|" + LEFT + " or " + RIGHT + " + " + Input.label("takedown") + ": Black suit, when the rage bar is full: blows that hit everyone around you." : "");
     }
 
     /** A phone digit standing alone ("press 2 again") becomes that button. */

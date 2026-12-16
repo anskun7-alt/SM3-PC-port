@@ -15,7 +15,7 @@ The project is free and takes no money.
 
 ## Download
 
-Get `SM3-1.4-windows.zip` from the [Releases](../../releases) page, unzip it and start
+Get `SM3-1.5-windows.zip` from the [Releases](../../releases) page, unzip it and start
 `SM3.exe`. Nothing has to be installed.
 
 1. Press **Choose game file...** and pick your own game `.jar`. The choice is remembered.
@@ -52,29 +52,20 @@ without a paid certificate: **More info**, then **Run anyway**.
 ## New moves
 
 The phone game never had these. Each one is taught once, in the game, the first time it can be
-used. Settings > Display > New moves switches them off.
+used. Settings > Display > New moves switches them off. The whole list is in
+[docs/MOVES.md](docs/MOVES.md) and in the game under **Moves**.
 
-Near an enemy the game shows which of them can be done now, with the buttons. A is the action
-button, E the takedown button.
+Hands, webs and takedowns have their own buttons: A, D and E. Near an enemy the game shows which
+moves can be done now, with the buttons.
 
-| Both suits | How |
+| | |
 |---|---|
-| Ground slam | In the air, hold Down and press A: a web from each hand, then feet first onto the one below |
-| Pull | A webbed enemy further away: away from him + A pulls him over, dazed |
-| Throw at them | A webbed enemy, and others behind him or behind you: that direction + A throws him into them |
-
-| Red suit: ties them up | How |
-|---|---|
-| Web him up | Next to a dazed or webbed enemy: E wraps him in a cocoon |
-| Ceiling takedown | Under a ceiling with an enemy below: E leaves him hanging there in a cocoon |
-| Web to the wall | A webbed enemy further away: towards him + A webs him to the next wall |
-| Street lamp | A webbed enemy near a street lamp: Up + A hangs him from it |
-
-| Black suit: hits hard | How |
-|---|---|
-| Ground pound | Next to a dazed or webbed enemy: E slides under him, trips him and slams down on him |
-| Ceiling smash | Under a ceiling with an enemy below: E pulls him up against it |
-| Smash into the wall | A webbed enemy further away: towards him + A throws him against the next wall |
+| Combos | A A D web in the face, A A A D to the next wall, A A A A D over the head |
+| Send it back | The spider-sense warns of rockets and bombs; D webs them and returns them to the sender |
+| Both suits | Ground slam (in the air, Down + D), throw at them, throw back |
+| Red suit: ties them up | Cocoon, web to the wall, ceiling takedown, hang from a street lamp |
+| Black suit: hits hard | Venom spikes (in the air, D and E together), spike burst (Up + E), rage (full bar, Left or Right + E), ground pound, smash into the wall, ceiling smash |
+| After a boss | He dances |
 
 The black suit's moves show a little blood, and his own suit gets some after many punches.
 Settings > Display > Blood switches it off. The game decides which suit he wears in each level;
@@ -115,9 +106,9 @@ Your game file is never changed: the fixes are applied in memory while it runs.
 |---|---|
 | Arrow keys | move, climb, menus |
 | S or Space | jump, swing, jump off a wall |
-| A or Enter | punch, shoot web, OK |
-| E | takedown: the move shown above Spider-Man |
-| D | the word at the bottom left (Select, Skip, Play) |
+| A or Enter | punch; OK in menus |
+| D | web and the web moves; in menus the word at the bottom left (Select, Skip, Play) |
+| E | takedowns and the special moves of the black suit |
 | Esc | pause; Back in menus |
 | F11 | full screen |
 | F12 | save a picture of the screen |
@@ -125,11 +116,10 @@ Your game file is never changed: the fixes are applied in memory while it runs.
 | Controller | What it does |
 |---|---|
 | Stick or D-pad | move, climb |
-| A (Cross) | jump, swing |
-| X (Square) | punch, shoot web |
-| RB (R1) | takedown |
-| B (Circle) | back |
-| Y (Triangle) | skip |
+| A (Cross) | jump, swing; OK in menus |
+| X (Square) | punch |
+| B (Circle) | web; back in menus |
+| Y (Triangle) | takedown; skip in menus |
 | Start (Options) | pause |
 
 Save games are in `Saved Games\SM3` in your Windows user folder, so a newer version keeps them.
@@ -143,6 +133,7 @@ Each version has its own branch: `web-1`, then `web-2`, and so on.
 | `web-1` | 1.2, the first public version |
 | `web-2` | 1.3, new moves |
 | `web-3` | 1.4, a red and a black set of moves, new health strip |
+| `web-4` | 1.5, hands, webs and takedowns on their own buttons, combos, rockets, venom moves |
 
 ## Building
 

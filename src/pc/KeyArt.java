@@ -52,7 +52,7 @@ public final class KeyArt {
     private static BufferedImage roundButtons(BufferedImage in) {
         BufferedImage out = copy(in);
         String special = Prompts.buttonShown();                                              // a new move asks for another button
-        String label = shortName(Input.label(special.equals("takedown") ? "takedown" : "action"), 2);
+        String label = shortName(Input.label(special.equals("web") ? "web" : special.equals("takedown") ? "takedown" : "action"), 2);
         if (!label.isEmpty()) {
             write(out, label, 42, 3, 8, 6, 0xFFFFFFFF);
             write(out, label, 42, 15, 8, 6, 0xFFB9C4D6);

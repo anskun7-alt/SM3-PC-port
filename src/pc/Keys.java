@@ -14,13 +14,13 @@ import java.util.Map;
 
 /**
  * Which keyboard key does what. The game knows the four directions and three buttons: action
- * (punch, web, OK), select (the word at the bottom left: Select, Skip, Play) and back (the word
+ * (punch, OK), select (web while playing; the word at the bottom left: Select, Skip, Play) and back (the word
  * at the bottom right: Back, Exit, and the pause menu while playing). On the phone "up" was also
  * the jump; the new keys have a jump key of their own.
  *
  * There are two sets, chosen in Settings > Controls: the original set the game had from the start
  * (arrows or W A S D move and jump, Enter = action, Q and E = the two bottom words), and the new
- * set, kept in keys.txt beside the game (A = punch, S = jump, Esc = pause) and changed either in
+ * set, kept in keys.txt beside the game (A = punch, D = web, S = jump, Esc = pause) and changed either in
  * the game (Settings > Controls > Change keys) or with Notepad.
  */
 public final class Keys {
@@ -29,9 +29,9 @@ public final class Keys {
     public static final int UP = -1, DOWN = -2, LEFT = -3, RIGHT = -4, ACTION = -5, SELECT = -6, BACK = -7;
     /** Not a phone key: the jump button of the new keys and of controllers (see Input). */
     public static final int JUMP = -101;
-
-    /** Not a phone key either: the ceiling takedown (see Moves). */
+    /** Not a phone key: the takedown button. */
     public static final int TAKEDOWN = -105;
+
 
     /** action name, what it stands for, the usual PC keys, a note for the file. */
     private static final String[][] ACTIONS = {
@@ -40,13 +40,13 @@ public final class Keys {
         {"left",   "-3",   "LEFT",     ""},
         {"right",  "-4",   "RIGHT",    ""},
         {"jump",   "-101", "S, SPACE", "jump, swing"},
-        {"action", "-5",   "A, ENTER", "punch, shoot web, OK, close a talk box"},
-        {"select", "-6",   "D",        "the word at the bottom left: Select, Skip, Play"},
+        {"action", "-5",   "A, ENTER", "punch, kick, pick up, OK, close a talk box"},
+        {"select", "-6",   "D",        "web and all web moves; in menus the word at the bottom left: Select, Skip, Play"},
+        {"takedown", "-105", "E",      "takedowns, and the special moves of the black suit"},
         {"back",   "-7",   "ESC",      "pause menu while playing; the word at the bottom right: Back, Exit"},
-        {"takedown", "-105", "E",      "ceiling takedown: web an enemy below and leave him hanging"},
     };
     /** The actions the player can give another key in the game, in the order they are listed. */
-    public static final String[] CHANGEABLE = {"jump", "action", "select", "back", "takedown", "up", "down", "left", "right"};
+    public static final String[] CHANGEABLE = {"jump", "action", "select", "takedown", "back", "up", "down", "left", "right"};
 
     private static Map<String, List<String>> chosen;          // action -> key names, new set
     private static Map<Integer, Integer> keys;                // PC key -> what it stands for, new set
@@ -62,7 +62,7 @@ public final class Keys {
         ready();
         if (!Options.newKeys) {
             switch (action) {
-                case "action": case "takedown": return "ENTER";
+                case "action": return "ENTER";
                 case "select": return "Q";
                 case "back": return "ESC";
                 case "jump": return "UP";
@@ -183,7 +183,7 @@ public final class Keys {
             if (up.isEmpty()) up.add("UP");
             write = true;
         }
-        if (!write && !read.containsKey("takedown")) write = true;                        // a file from before this key
+
         index();
         if (write) write();
     }

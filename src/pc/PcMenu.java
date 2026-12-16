@@ -221,9 +221,11 @@ public final class PcMenu {
 
     private static void back() {
         switch (page) {
+            case "moves": if (host == Game.PAUSE_MENU) open("root", 5); else open("root", 4); break;
+            case "moves of": open("moves", movesOf); break;
             case "keys": case "pad": open("controls", page.equals("keys") ? 1 : 3); break;
-            case "controls": if (host == Game.PAUSE_MENU) open("more", 2); else open("root", 4); break;
-            case "display": if (host == Game.PAUSE_MENU) open("more", 3); else open("root", 5); break;
+            case "controls": if (host == Game.PAUSE_MENU) open("more", 2); else open("root", 5); break;
+            case "display": if (host == Game.PAUSE_MENU) open("more", 3); else open("root", 6); break;
             case "more": open("root", 4); break;
             default:
                 if (host == Game.SETTINGS) gameBack(); else resumeGame();
@@ -265,6 +267,8 @@ public final class PcMenu {
             case "keys": keys(r); break;
             case "pad": pad(r); break;
             case "display": display(r); break;
+            case "moves": moves(r); break;
+            case "moves of": movesOf(r); break;
             case "more":
                 volume(r);
                 r.add(new Row(word("CONTROLS"), "", () -> open("controls", 0), null));
@@ -278,12 +282,14 @@ public final class PcMenu {
                     r.add(sound(own(ownG, 2)));
                     r.add(hints(own(ownG, 4)));
                     r.add(new Row(settingsWord(), word("Volume, controls, display"), () -> open("more", 0), null));
+                    r.add(new Row(word("MOVES"), word("Every move and how to do it"), () -> open("moves", 0), null));
                     r.add(new Row(own(ownG, 6), "", () -> { leave(); Game.run("d", 94, 6, 7); }, null));
                     r.add(new Row(own(ownG, 7), "", () -> { leave(); Game.run("d", 93, 6, 21); }, null));
                 } else {
                     r.add(sound(own(ownE, 0)));
                     volume(r);
                     r.add(hints(own(ownE, 2)));
+                    r.add(new Row(word("MOVES"), word("Every move and how to do it"), () -> open("moves", 0), null));
                     r.add(new Row(word("CONTROLS"), word("Keyboard, controller, button hints"), () -> open("controls", 0), null));
                     r.add(new Row(word("DISPLAY"), word("Window, full screen, graphics"), () -> open("display", 0), null));
                     r.add(new Row(own(ownE, 3), "", () -> { resume = sel; leave(); Game.setNum("S", 555); Game.setNum("dS", 0); Game.setNum("do", 145); }, null));
@@ -350,7 +356,7 @@ public final class PcMenu {
         r.add(new Row(backWord(), "", PcMenu::back, null));
     }
 
-    private static final String[][] KEY_NAMES = {{"jump", "JUMP"}, {"action", "PUNCH"}, {"select", "SKIP"}, {"back", "PAUSE"}, {"takedown", "TAKEDOWN"},
+    private static final String[][] KEY_NAMES = {{"jump", "JUMP"}, {"action", "PUNCH"}, {"select", "WEB"}, {"takedown", "TAKEDOWN"}, {"back", "PAUSE"},
                                                  {"up", "UP"}, {"down", "DOWN"}, {"left", "LEFT"}, {"right", "RIGHT"}};
 
     private static void keys(List<Row> r) {
@@ -359,22 +365,63 @@ public final class PcMenu {
             r.add(new Row(word(k[1]) + ": " + (waiting ? word("PRESS A KEY") : Keys.chosen(k[0])),
                     word("Enter, then the key you want"), () -> waitingFor = "key " + k[0], null));
         }
-        r.add(new Row(word("USUAL KEYS"), word("A punch, S jump, E takedown, D skip, Esc pause"), () -> { Keys.usual(); Input.changed(); }, null));
+        r.add(new Row(word("USUAL KEYS"), word("A punch, D web, E takedown, S jump, Esc pause"), () -> { Keys.usual(); Input.changed(); }, null));
         r.add(new Row(backWord(), "", PcMenu::back, null));
     }
 
-    private static final String[][] PAD_NAMES = {{"jump", "JUMP"}, {"punch", "PUNCH"}, {"back", "BACK"}, {"skip", "SKIP"}, {"pause", "PAUSE"}, {"takedown", "TAKEDOWN"}};
+    private static final String[][] PAD_NAMES = {{"jump", "JUMP"}, {"punch", "PUNCH"}, {"web", "WEB"}, {"finisher", "TAKEDOWN"}, {"pause", "PAUSE"}};
 
     private static void pad(List<Row> r) {
         String kind = Input.controller().isEmpty() ? (Input.hintKind().equals("playstation") ? "playstation" : "xbox") : Input.controller();
         for (String[] k : PAD_NAMES) {
             boolean waiting = ("pad " + k[0]).equals(waitingFor);
-            String hint = k[0].equals("jump") ? word("Also OK in menus") : word("Enter, then the button you want");
-            r.add(new Row((k[0].equals("back") ? backWord() : word(k[1])) + ": " + (waiting ? word("PRESS A BUTTON") : Input.padName(kind, Options.pad.get(k[0]))),
+            String hint = k[0].equals("jump") ? word("Also OK in menus") : k[0].equals("web") ? word("Also BACK in menus") : k[0].equals("finisher") ? word("Also SKIP in menus") : word("Enter, then the button you want");
+            r.add(new Row(word(k[1]) + ": " + (waiting ? word("PRESS A BUTTON") : Input.padName(kind, Options.pad.get(k[0]))),
                     hint, () -> waitingFor = "pad " + k[0], null));
         }
         r.add(new Row(word("USUAL BUTTONS"), "", () -> { Options.usualPad(); Options.save(); Input.changed(); }, null));
         r.add(new Row(backWord(), "", PcMenu::back, null));
+    }
+
+    // ---- the guide to the moves -------------------------------------------------------------------
+
+    private static int movesOf;
+
+    /** Page name, then its moves: name, how it is done. [A] hands, [D] web, [J] jump, [T] takedown, [E] spikes; < > ^ v the directions. */
+    private static final String[][][] MOVES = {
+        {{"HANDS"}, {"PUNCH AND KICK", "[A], up to four times in a row"}, {"KICK AWAY", "Dazed enemy: direction shown above you"}, {"PICK UP AND HIT", "[A] beside them"},
+            {"DIVE KICK", "In the air: v"}},
+        {{"WEBS"}, {"SHOOT A WEB", "[D], at any distance, also in the air"}, {"HOLD HIM ON THE WEB", "[D] twice"}, {"THROW OVER THE HEAD", "[D] twice, then away from him"},
+            {"YANK", "Away from him + [D]"}, {"SWING", "[J] in the air"}},
+        {{"COMBOS"}, {"WEB IN THE FACE", "[A] [A] [D]"}, {"TO THE WALL", "[A] [A] [A] [D]"}, {"OVER THE HEAD", "[A] [A] [A] [A] [D]"}},
+        {{"BOTH SUITS"}, {"GROUND SLAM", "In the air: v + [D]"}, {"THROW AT THEM", "Webbed enemy, others behind: towards + [D]"}, {"THROW BACK", "Enemy behind you: away + [D]"},
+            {"SEND IT BACK", "Rocket or bomb close: [D]"}},
+        {{"RED SUIT"}, {"WEB TO THE WALL", "Webbed enemy: towards him + [D]"}, {"WEB HIM UP", "Dazed enemy in front: [T]"}, {"CEILING TAKEDOWN", "Under a ceiling, enemy below: [T]"},
+            {"HANG FROM A LAMP", "Webbed enemy near a lamp: ^ + [D]"}},
+        {{"BLACK SUIT"}, {"VENOM SPIKES", "In the air: [D] + [E] together"}, {"SPIKE BURST", "Pulls everyone in: ^ + [E]"}, {"RAGE", "Full bar: left or right + [E]"}, {"GROUND POUND", "Dazed enemy in front: v + [T]"}, {"SMASH INTO THE WALL", "Webbed enemy: towards him + [D]"}, {"CEILING SMASH", "Under a ceiling, enemy below: [T]"}},
+    };
+
+    private static void moves(List<Row> r) {
+        for (int i = 0; i < MOVES.length; i++) {
+            if (i == 2 && !Input.ownWeb()) continue;                         // one button for all: no combos
+            int page = i;
+            r.add(new Row(MOVES[i][0][0], "", () -> { movesOf = page; open("moves of", 0); }, null));
+        }
+        r.add(new Row(backWord(), "", PcMenu::back, null));
+    }
+
+    private static void movesOf(List<Row> r) {
+        String[][] all = MOVES[movesOf];
+        for (int i = 1; i < all.length; i++) r.add(new Row(all[i][0], buttons(all[i][1]), () -> { }, null));
+        r.add(new Row(backWord(), "", PcMenu::back, null));
+    }
+
+    /** The player's own buttons in a line of the guide; the arrows are the game's small pictures. */
+    private static String buttons(String how) {
+        String web = Input.label(Input.ownWeb() ? "web" : "action");
+        return how.replace("[A]", Input.label("action")).replace("[D]", web).replace("[J]", Input.label("jump"))
+                .replace("[T]", Input.padShown() && Input.ownWeb() ? Input.label("takedown") : web).replace("[E]", Input.label("takedown"))
+                .replace("v + ", "\u00B3 + ").replace("^ + ", "\u00B2 + ").replaceAll(": v$", ": \u00B3");
     }
 
     private static void display(List<Row> r) {
@@ -394,7 +441,7 @@ public final class PcMenu {
         r.add(new Row(word("ACTIONS") + ": " + word(Options.quick ? "QUICK" : "ORIGINAL"),
                 Options.quick ? word("Jumps, webs and guns start a little sooner") : word("As on the phone"), quick, d -> quick.run()));
         Runnable moves = () -> { Options.moves = !Options.moves; if (Options.moves) Options.teachAgain(); Options.save(); };
-        r.add(new Row(word("NEW MOVES") + ": " + onOff(Options.moves), word("Ground slam, wall web, ceiling takedown"), moves, d -> moves.run()));
+        r.add(new Row(word("NEW MOVES") + ": " + onOff(Options.moves), word("Slams, wall webs, takedowns, combos"), moves, d -> moves.run()));
         if (Options.moves) {
             Runnable blood = () -> { Options.blood = !Options.blood; Options.save(); };
             r.add(new Row(word("BLOOD") + ": " + onOff(Options.blood), word("Only in the black suit"), blood, d -> blood.run()));
@@ -459,9 +506,10 @@ public final class PcMenu {
         {"RUMBLE", "VIBRATION", "VIBRAZIONE", "VIBRATION", "VIBRACION", "VIBRACAO"},
         {"JUMP", "SAUT", "SALTO", "SPRUNG", "SALTO", "SALTO"},
         {"PUNCH", "COUP", "PUGNO", "SCHLAG", "GOLPE", "SOCO"},
-        {"SKIP", "PASSER", "SALTA", "WEITER", "OMITIR", "SALTAR"},
         {"PAUSE", "PAUSE", "PAUSA", "PAUSE", "PAUSA", "PAUSA"},
-        {"TAKEDOWN", "PRISE AU PLAFOND", "PRESA DAL SOFFITTO", "DECKENGRIFF", "ATAQUE DEL TECHO", "ATAQUE DO TETO"},
+        {"WEB", "TOILE", "RAGNATELA", "NETZ", "TELARANA", "TEIA"},
+        {"TAKEDOWN", "PRISE", "PRESA", "GRIFF", "REMATE", "GOLPE FINAL"},
+        {"MOVES", "COUPS", "MOSSE", "ANGRIFFE", "GOLPES", "GOLPES"},
         {"UP", "HAUT", "SU", "HOCH", "ARRIBA", "CIMA"},
         {"DOWN", "BAS", "GIU", "RUNTER", "ABAJO", "BAIXO"},
         {"LEFT", "GAUCHE", "SINISTRA", "LINKS", "IZQUIERDA", "ESQUERDA"},

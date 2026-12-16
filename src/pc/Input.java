@@ -27,6 +27,8 @@ public final class Input {
     static final int PAD_JUMP = -102;
     /** A controller's "back" button: back in menus, nothing while playing. */
     static final int PAD_BACK = -103;
+    /** While playing: the hands, the web and the takedowns, each a button of its own. None is told to the game from here (see Buttons). */
+    private static final int HANDS = -106, WEB = -107, FINISH = -108;
     /** A key the settings pages took: it does nothing more until it is let go. */
     private static final int TAKEN = -999;
     /** The phone's own "up", which jumps and climbs (the original keyboard keys). */
@@ -71,10 +73,11 @@ public final class Input {
         Map<String, String> p = Options.pad;
         if (button.equals(p.get("jump"))) return PAD_JUMP;
         if (button.equals(p.get("punch"))) return Keys.ACTION;
-        if (button.equals(p.get("back"))) return PAD_BACK;
-        if (button.equals(p.get("skip"))) return Keys.SELECT;
+        boolean play = freePlay() && !PcMenu.active();
+        if (button.equals(p.get("web"))) return play ? Keys.SELECT : PAD_BACK;             // the right one: web, and back in menus
+        if (button.equals(p.get("finisher"))) return play ? Keys.TAKEDOWN : Keys.SELECT;   // the top one: takedown, and skip in menus
         if (button.equals(p.get("pause"))) return Keys.BACK;
-        if (button.equals(p.get("takedown"))) return Keys.TAKEDOWN;
+
         return 0;
     }
 
@@ -90,8 +93,14 @@ public final class Input {
                 if (h == null) held.put(id, new int[] {TAKEN, 0});
             } else if (!held.containsKey(id)) {
                 if (meaning == Keys.JUMP && padButton == null && !Options.newKeys) meaning = BOTH;
+                if ((meaning == Keys.ACTION || meaning == Keys.SELECT) && ownWeb() && freePlay() && !Game.flag("aP", false) && Moves.working()) {
+                    meaning = meaning == Keys.ACTION ? HANDS : WEB;
+                }
+                if (meaning == Keys.TAKEDOWN) meaning = ownWeb() && freePlay() && !Game.flag("aP", false) && Moves.working() ? FINISH : padButton != null ? Keys.SELECT : 0;
                 held.put(id, new int[] {meaning, meaning == 0 ? 0 : button(meaning)});
-                if (meaning == Keys.TAKEDOWN) takedownAt = System.nanoTime();
+                if (meaning == FINISH) { finishAsked = true; later = 0; }
+                if (meaning == HANDS) punchAsked = true;
+                if (meaning == WEB) { webAsked = true; later = 0; }
                 if ((meaning == Keys.JUMP || meaning == PAD_JUMP) && clinging()) letGoSince = System.nanoTime();
             }
             tell();
@@ -134,7 +143,7 @@ public final class Input {
             case Keys.UP: return upWorks() ? Keys.UP : 0;
             case PAD_JUMP: return !freePlay() ? Keys.ACTION : clinging() || swinging() ? 0 : Keys.UP;
             case PAD_BACK: return freePlay() ? 0 : Keys.BACK;
-            case TAKEN: case Keys.TAKEDOWN: return 0;
+            case TAKEN: case HANDS: case WEB: case FINISH: return 0;
             default: return meaning;
         }
     }
@@ -158,19 +167,31 @@ public final class Input {
         }
     }
 
-    private static long takedownAt;
+    private static boolean webAsked, punchAsked, finishAsked;
 
-    /** Was the takedown key or button pressed just now? (Told once.) */
-    static boolean takedown() {
-        synchronized (lock) {
-            boolean now = takedownAt != 0 && System.nanoTime() - takedownAt < 150_000_000L;
-            takedownAt = 0;
-            return now;
-        }
+    /** Was the takedown button pressed since the last picture? (Told once.) */
+    static boolean finishPressed() {
+        synchronized (lock) { boolean now = finishAsked; finishAsked = false; return now; }
     }
 
-    /** Is there a takedown button of its own? The original keyboard keys have none: there it is the action button. */
-    static boolean ownTakedown() { return Options.newKeys || !last.equals("keyboard"); }
+    /** Are a controller's buttons the ones to show? Its takedowns are on the top button; on the keyboard they are web moves too. */
+    static boolean padShown() {
+        String kind = hintKind();
+        return kind.equals("original") ? !last.equals("keyboard") : !kind.equals("keyboard");
+    }
+
+    /** Was the web button pressed since the last picture? (Told once.) */
+    static boolean webPressed() {
+        synchronized (lock) { boolean now = webAsked; webAsked = false; return now; }
+    }
+
+    /** Was the punch button pressed since the last picture? (Told once.) */
+    static boolean punchPressed() {
+        synchronized (lock) { boolean now = punchAsked; punchAsked = false; return now; }
+    }
+
+    /** Is there a web button of its own? The original keyboard keys have the phone's one button for punch and web. */
+    static boolean ownWeb() { return Options.newKeys || !last.equals("keyboard"); }
 
     private static boolean swinging() {
         int state = Game.num("aX", 0);
@@ -212,7 +233,7 @@ public final class Input {
             }
         }
         int side = Moves.throwSide, way = side > 0 ? Keys.RIGHT : side < 0 ? Keys.LEFT : 0;
-        if (later != 0 && !Moves.busy() && (way != later || System.nanoTime() - laterSince > 170_000_000L)) {
+        if (later != 0 && !Moves.busy() && ((later == Keys.DOWN ? !Moves.holdDown : way != later) || System.nanoTime() - laterSince > 170_000_000L)) {
             Window.key(later, true);                             // the action button did not follow: the direction alone
             later = 0;
         }
@@ -229,8 +250,8 @@ public final class Input {
             if (!told.add(b)) continue;
             // towards a dazed enemy + the action button throws him at the others (see Moves). The direction
             // alone is a blow of the game's own, so it waits a moment for the second button.
-            if (way != 0 && b == Keys.ACTION && want.contains(way)) { Moves.throwAsked = true; continue; }
-            if (way != 0 && b == way && Moves.blowSideways()) { later = b; laterSince = System.nanoTime(); continue; }
+            if (way != 0 && b == Keys.ACTION && want.contains(way) && !ownWeb()) { Moves.throwAsked = true; continue; }
+            if (way != 0 && b == way && Moves.blowSideways() || b == Keys.DOWN && Moves.holdDown) { later = b; laterSince = System.nanoTime(); continue; }
             Window.key(b, true);
         }
     }
@@ -278,7 +299,7 @@ public final class Input {
             String kind = hintKind();
             StringBuilder b = new StringBuilder(kind);
             if (!kind.equals("original")) {
-                for (String a : new String[] {"jump", "action", "select", "back", "takedown", "up", "down", "left", "right"}) b.append('|').append(label(a));
+                for (String a : new String[] {"jump", "action", "web", "select", "takedown", "back", "up", "down", "left", "right"}) b.append('|').append(label(a));
             }
             stamp = s = b.toString();
         }
@@ -292,14 +313,14 @@ public final class Input {
             switch (action) {
                 case "jump": return padName(kind, Options.pad.get("jump"));
                 case "action": return padName(kind, Options.pad.get("punch"));
-                case "takedown": return padName(kind, Options.pad.get("takedown"));
-                case "select": return padName(kind, Options.pad.get("skip"));
+                case "web": return padName(kind, Options.pad.get("web"));
+                case "select": case "takedown": return padName(kind, Options.pad.get("finisher"));
                 case "back": return padName(kind, Options.pad.get("pause"));
-                case "menu back": return padName(kind, Options.pad.get("back"));
+                case "menu back": return padName(kind, Options.pad.get("web"));
                 default: return action.toUpperCase();              // the directions: stick or D-pad
             }
         }
-        return action.equals("menu back") ? Keys.name("back") : Keys.name(action);
+        return Keys.name(action.equals("menu back") ? "back" : action.equals("web") ? "select" : action);
     }
 
     /** A controller button's name by its place (A B X Y LB ...) as the controller itself calls it. */

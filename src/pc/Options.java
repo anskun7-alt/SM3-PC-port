@@ -54,8 +54,8 @@ public final class Options {
 
     public static final String[] WINDOWS = {"fit", "1280x720", "1600x900", "1920x1080", "2560x1440"};
     public static final String[] HINTS = {"auto", "keyboard", "xbox", "playstation", "original"};
-    public static final String[] PAD_ACTIONS = {"jump", "punch", "back", "skip", "pause", "takedown"};
-    private static final String[] PAD_USUAL = {"A", "X", "B", "Y", "START", "RB"};
+    public static final String[] PAD_ACTIONS = {"jump", "punch", "web", "finisher", "pause"};
+    private static final String[] PAD_USUAL = {"A", "X", "B", "Y", "START"};
 
     private static File file() { return Home.file("options.txt", "sm3.options"); }
 
@@ -141,7 +141,7 @@ public final class Options {
     public static synchronized void save() {
         List<String> lines = new ArrayList<>();
         lines.add("# SM3 options. Change them in the game (Settings, or the pause menu), or here.");
-        lines.add(line("controls", newKeys ? "new" : "original", "original = arrows move and jump, Enter does the action; new = the keys in keys.txt (A punch, S jump, Esc pause)"));
+        lines.add(line("controls", newKeys ? "new" : "original", "original = arrows move and jump, Enter does the action; new = the keys in keys.txt (A punch, D web, S jump, Esc pause)"));
         lines.add(line("button hints", hints, "auto = shows the buttons of what you play with; keyboard, xbox, playstation; original = the phone's symbols"));
         lines.add(line("screen", wide ? "wide" : "original", "wide = as wide as your monitor, original = the phone's shape (from the next start)"));
         lines.add(line("window", window, "fit, 1280x720, 1600x900, 1920x1080 or 2560x1440"));

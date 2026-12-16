@@ -50,6 +50,9 @@ public final class Input {
 
     // ---- what comes in ---------------------------------------------------------------------------
 
+    /** Ctrl + Shift + T: the hidden subway scene (see Train). */
+    public static void secret() { if (Game.playing()) Train.secret(); }
+
     /** A keyboard key went down or up. */
     public static void key(int pcKey, boolean down) {
         if (down) used("keyboard");
@@ -122,6 +125,7 @@ public final class Input {
     /** Called for every picture the game draws: what "up" may do changes while a key is held. */
     public static void frame() {
         synchronized (lock) {
+            held.keySet().removeIf(id -> id.charAt(0) == 'k' && Held.lost(Integer.parseInt(id.substring(1))));
             if (!held.isEmpty() || !told.isEmpty()) tell();
         }
         // the hints follow the thing in the player's hands: the game's texts are read again for it

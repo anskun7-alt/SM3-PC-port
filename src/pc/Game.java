@@ -155,7 +155,9 @@ public final class Game {
     private static Object drawnBy;
 
     /** Draws an enemy of a kind (0, 1, 2) wrapped in web, as the game does. way: 1 = upside down, 2 = mirrored. */
-    static void drawPerson(Graphics g, int kind, int clock, int x, int y, int way) {
+    static void drawPerson(Graphics g, int kind, int clock, int x, int y, int way) { drawPerson(g, kind, clock, x, y, way, true); }
+
+    static void drawPerson(Graphics g, int kind, int clock, int x, int y, int way, boolean webbed) {
         try {
             if (canvas() == null) return;
             Object[] pictures = pictures(kind == 0 ? "s" : kind == 1 ? "t" : "v"), webs = pictures("h");
@@ -171,7 +173,7 @@ public final class Game {
             }
             if (drawMethod == null) return;
             drawMethod.invoke(canvas, g, pictures, clock, x, y, way);
-            if (webs != null && webs.length > 245 && webs[245] != null) {
+            if (webbed && webs != null && webs.length > 245 && webs[245] != null) {
                 call(webs[245].getClass(), webs[245], "a", new Class<?>[] {Graphics.class, int.class, int.class, int.class}, g, x, y, way);
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
@@ -179,7 +181,53 @@ public final class Game {
         }
     }
 
-    private static Object[] pictures(String name) throws ReflectiveOperationException {
+    /** One of the things in the street (see Hurl): its set of pictures, its clock, its feet. */
+    static void drawThing(Graphics g, String set, int clock, int x, int y) { drawThing(g, set, clock, x, y, 0); }
+
+    static void drawThing(Graphics g, String set, int clock, int x, int y, int way) {
+        try {
+            Object[] all = pictures(set);
+            if (all == null) return;
+            if (drawMethod == null || drawnBy != classC) drawPerson(g, 0, clock, -999, -999, 0, false);      // finds the way to draw
+            if (drawMethod != null) drawMethod.invoke(canvas, g, all, clock, x, y, way);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // not drawn
+        }
+    }
+
+    /** Someone with pictures of his own (see Cast). */
+    static void drawSet(Graphics g, Object[] all, int clock, int x, int y, int way) {
+        try {
+            if (drawMethod == null || drawnBy != classC) drawPerson(g, 0, clock, -999, -999, 0, false);
+            if (drawMethod != null) drawMethod.invoke(canvas, g, all, clock, x, y, way);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // not drawn
+        }
+    }
+
+    /** Where in its sheet a small picture is: left, top, width, height. */
+    static int[] source(Object picture) throws ReflectiveOperationException {
+        Class<?> k = picture.getClass();
+        return new int[] {field(k, "i", short.class).getShort(picture), field(k, "j", short.class).getShort(picture), field(k, "c", short.class).getShort(picture), field(k, "d", short.class).getShort(picture)};
+    }
+
+    /** One of the game's small pictures, as the game draws it. way: 1 = upside down, 2 = mirrored. */
+    static void piece(Graphics g, String list, int which, int x, int y, int way) {
+        try {
+            Object one = pictures(list)[which];
+            call(one.getClass(), one, "a", new Class<?>[] {Graphics.class, int.class, int.class, int.class}, g, x, y, way);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // not drawn
+        }
+    }
+
+    /** Where a small picture lies from the point it is put at, and how wide and high it is. */
+    static int[] measure(Object picture) throws ReflectiveOperationException {
+        Class<?> k = picture.getClass();
+        return new int[] {field(k, "a", short.class).getShort(picture), field(k, "b", short.class).getShort(picture), field(k, "c", short.class).getShort(picture), field(k, "d", short.class).getShort(picture)};
+    }
+
+    static Object[] pictures(String name) throws ReflectiveOperationException {
         for (Field f : classE.getDeclaredFields()) {
             if (f.getName().equals(name) && f.getType().isArray() && f.getType().getComponentType().getName().equals("b")) {
                 f.setAccessible(true);

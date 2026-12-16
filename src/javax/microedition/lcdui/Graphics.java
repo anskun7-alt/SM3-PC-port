@@ -41,6 +41,7 @@ public class Graphics {
     }
 
     public void setColor(int rgb) { tiles = 0; g.setColor(new Color(rgb)); }
+    public int getColor() { return g.getColor().getRGB() & 0xFFFFFF; }
 
     public void translate(int x, int y) {
         boolean afterTiles = tiles == 4 && x < 0;
@@ -169,6 +170,36 @@ public class Graphics {
         q.scale(wide / picture.getWidth(), high / picture.getHeight());
         q.drawImage(picture, 0, 0, null);
         q.dispose();
+    }
+
+    /** A copy of a piece of the picture as it is now (place and size in game pixels), to be put down elsewhere; null = there is none. */
+    public BufferedImage take(int x, int y, int wide, int high) {
+        if (target == null || x < 0 || y < 0 || (x + wide) * scale > target.getWidth() || (y + high) * scale > target.getHeight()) return null;
+        BufferedImage b = new BufferedImage(wide * scale, high * scale, BufferedImage.TYPE_INT_RGB);
+        Graphics2D q = b.createGraphics();
+        q.drawImage(target, -x * scale, -y * scale, null);
+        q.dispose();
+        return b;
+    }
+
+    /** Such a piece, put there as it is, or mirrored; "wide" of it, in game pixels. */
+    public void lay(BufferedImage piece, int x, int y, int wide, boolean mirrored) {
+        tiles = 0;
+        int high = piece.getHeight() / scale, w = wide * scale;
+        if (mirrored) g.drawImage(piece, x + wide, y, x, y + high, 0, 0, w, piece.getHeight(), null);
+        else g.drawImage(piece, x, y, x + wide, y + high, 0, 0, w, piece.getHeight(), null);
+    }
+
+    /** Real pixels for one game pixel. */
+    public int detail() { return scale; }
+
+    /** A picture of its own, so many game pixels large, see-through, in the detail of this one: for what is drawn turned afterwards. */
+    public BufferedImage render(int wide, int high, java.util.function.Consumer<Graphics> what) {
+        BufferedImage b = new BufferedImage(Math.max(1, wide * scale), Math.max(1, high * scale), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D q = b.createGraphics();
+        what.accept(new Graphics(q, wide, high, scale, null));
+        q.dispose();
+        return b;
     }
 
     public void drawImage(Image img, int x, int y, int anchor) {

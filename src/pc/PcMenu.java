@@ -390,15 +390,19 @@ public final class PcMenu {
     /** Page name, then its moves: name, how it is done. [A] hands, [D] web, [J] jump, [T] takedown, [E] spikes; < > ^ v the directions. */
     private static final String[][][] MOVES = {
         {{"HANDS"}, {"PUNCH AND KICK", "[A], up to four times in a row"}, {"KICK AWAY", "Dazed enemy: direction shown above you"}, {"PICK UP AND HIT", "[A] beside them"},
-            {"DIVE KICK", "In the air: v"}},
+            {"AIR PUNCH AND KICK", "In the air: [A], then [A] again"}, {"LEAP AT HIM", "Enemy some steps away: [A]"}, {"DIVE KICK", "In the air: v"}},
         {{"WEBS"}, {"SHOOT A WEB", "[D], at any distance, also in the air"}, {"HOLD HIM ON THE WEB", "[D] twice"}, {"THROW OVER THE HEAD", "[D] twice, then away from him"},
             {"YANK", "Away from him + [D]"}, {"SWING", "[J] in the air"}},
         {{"COMBOS"}, {"WEB IN THE FACE", "[A] [A] [D]"}, {"TO THE WALL", "[A] [A] [A] [D]"}, {"OVER THE HEAD", "[A] [A] [A] [A] [D]"}},
-        {{"BOTH SUITS"}, {"GROUND SLAM", "In the air: v + [D]"}, {"THROW AT THEM", "Webbed enemy, others behind: towards + [D]"}, {"THROW BACK", "Enemy behind you: away + [D]"},
+        {{"BOTH SUITS"}, {"SUPLEX", "Beside an enemy: [E]"}, {"LEG SWEEP", "Enemies beside you: v + [E]"}, {"THROW A BENCH", "Beside a bench, crate or bin: [E]"}, {"GROUND SLAM", "In the air: v + [D]"}, {"THROW AT THEM", "Webbed enemy, others behind: towards + [D]"}, {"THROW BACK", "Enemy behind you: away + [D]"},
             {"SEND IT BACK", "Rocket or bomb close: [D]"}},
-        {{"RED SUIT"}, {"WEB TO THE WALL", "Webbed enemy: towards him + [D]"}, {"WEB HIM UP", "Dazed enemy in front: [T]"}, {"CEILING TAKEDOWN", "Under a ceiling, enemy below: [T]"},
+        {{"RED SUIT"}, {"WEB BLAST", "Full WEB bar: ^ + [E]"}, {"WEB TO THE WALL", "Webbed enemy: towards him + [D]"}, {"WEB HIM UP", "Dazed enemy in front: [T]"}, {"CEILING TAKEDOWN", "Under a ceiling, enemy below: [T]"},
             {"HANG FROM A LAMP", "Webbed enemy near a lamp: ^ + [D]"}},
-        {{"BLACK SUIT"}, {"VENOM SPIKES", "In the air: [D] + [E] together"}, {"SPIKE BURST", "Pulls everyone in: ^ + [E]"}, {"RAGE", "Full bar: left or right + [E]"}, {"GROUND POUND", "Dazed enemy in front: v + [T]"}, {"SMASH INTO THE WALL", "Webbed enemy: towards him + [D]"}, {"CEILING SMASH", "Under a ceiling, enemy below: [T]"}},
+        {{"BLACK SUIT"}, {"VENOM SPIKES", "Full SPIKES bar, in the air: [D] + [E]"}, {"SPIKE BURST", "Full SPIKES bar: ^ + [E]"}, {"RAGE", "Full RAGE bar: left or right + [E]"}, {"GROUND POUND", "Dazed enemy in front: v + [T]"}, {"SMASH AND WEB TO THE WALL", "Webbed enemy: towards him + [D]"}, {"CEILING SMASH", "Under a ceiling, enemy below: [T]"}},
+        {{"MORE MOVES"}, {"SLIDE THROUGH", "Surrounded or charged at: v + [E]"}, {"JUMP OVER THE BULL", "He lowers his head and runs: [J]"}, {"SWING HIM ROUND", "Webbed enemy, others near: v + [D]"},
+            {"TAKE HIS WEAPON", "Armed enemy near: ^ + [D]"}, {"SLING A THING", "Leap (a direction twice) beside a thing: [D]"}},
+        {{"BOSSES"}, {"THE GOBLIN", "Throw his razor bats back: ^ + [D]"}, {"SANDMAN", "Break a pipe or bottle near him: ^ + [D]"}, {"OUT OF THE SAND", "< > quickly, then ^ + [D]"},
+            {"VENOM", "Pick up the rods: [E]. Strike them: ^ + [E]"}, {"THE END", "A rod at each mark: v + [D]. Then [E]"}},
     };
 
     private static void moves(List<Row> r) {

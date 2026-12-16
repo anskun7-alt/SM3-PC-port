@@ -277,10 +277,14 @@ public final class Window {
                     }
                     if (k == KeyEvent.VK_F12) { savePicture(); return; }
                     if (k == KeyEvent.VK_P && e.isControlDown() && e.isAltDown()) { compareGraphics(); return; }
+                    if (k == KeyEvent.VK_T && e.isControlDown() && e.isShiftDown()) { pc.Input.secret(); return; }
+                    if (pc.Tester.key(k)) return;
                     if (e.isAltDown() && k != KeyEvent.VK_ALT) return;          // Alt+Tab and friends are Windows' own
+                    pc.Held.heard(k, true);
                     pc.Input.key(k, true);
                 }
                 @Override public void keyReleased(KeyEvent e) {
+                    pc.Held.heard(e.getKeyCode(), false);
                     pc.Input.key(e.getKeyCode(), false);
                 }
             });

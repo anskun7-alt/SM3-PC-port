@@ -19,13 +19,18 @@ final class Sense {
 
     private static int danger = -1;                                            // what flies at him, in the game's list
     private static boolean catching, flying;
+    private static Rockets.Rocket nextRocket;
     private static Rockets.Rocket rocket;                                      // the one on the web, or null for a bomb
     private static boolean near;
-    private static int time, x, y, side, startX, startY, sender, speedX, speedY, gone, state;
+    private static int time, x, y, side, startX, startY, sender, speedX, speedY, gone, state, meX, meY, floorY;
+    private static boolean close;                                              // it is right in front of him: no time for a lasso
+    private static final int CLOSE = 96, QUICK = 210;
+    private static int swing() { return close ? QUICK : SWING; }
+    private static final int STANDS = 0, FLIES = 1, CLINGS = 2, HAULS = 170, DOWN = 240;
     private static double from;
 
     static boolean busy() { return catching; }
-    static boolean drawing() { return catching || near; }
+    static boolean drawing() { return catching || near || (Chiefs.warns() || Foes.warns() || Bosses.warns()); }
     /** Something he can send back is on its way to him. */
     static boolean danger() { return near; }
     static void clear() { danger = -1; near = false; rocket = null; catching = flying = false; }
@@ -33,7 +38,7 @@ final class Sense {
     static void step(int ms) throws ReflectiveOperationException {
         danger = -1;
         near = false;
-        Rockets.Rocket nextRocket = null;
+        nextRocket = null;
         short[] px = Moves.flyingX(), py = Moves.flyingY();
         short[][] speed = Moves.flyingSpeed();
         byte[] kind = Moves.flyingKind();
@@ -63,8 +68,9 @@ final class Sense {
         int now = Game.num("aX", 0);
         if (now >= 43 && now <= 49 || now == 66 || now == 67) return;          // he lies on the floor
         if (nearest > CATCHES) return;
-        Prompts.offer("Send it back", Moves.webButton());
+        Prompts.offer(Body.hangs() ? "Web it down" : "Send it back", Moves.webButton());
         if (!Buttons.web && (Input.ownWeb() || !Moves.actionPressed())) return;
+        if (nearest < LATE) { late(px, py, speed, kind); return; }
         Buttons.used();
         catching = true;
         time = 0;
@@ -72,9 +78,10 @@ final class Sense {
         rocket = nextRocket;
         if (rocket != null) {
             rocket.held = true;
+            rocket.turn = rocket.vx < 0 ? Math.PI : 0;
             x = startX = (int) rocket.x;
             y = startY = (int) rocket.y;
-            sender = rocket.sender;
+            sender = Rockets.man(rocket);
             side = rocket.vx < 0 ? 1 : -1;
         } else {
             x = startX = px[danger];
@@ -87,16 +94,35 @@ final class Sense {
         from = Math.atan2(y - my, x - mx);
         danger = -1;
         Game.run("g", 7);
-        state = -1;
-        if (Game.flag("R", false)) return;                                     // on a wall he does it with one hand
-        boolean ground = now <= 7 || now == 12 || now == 40;
-        if (!ground && now != 8 && now != 10 && now != 11 && now != 19 && now != 20) return;
-        Moves.noWeb();
-        Game.setFlag("U", side > 0);
-        Game.setNum("bo", side > 0 ? 0 : 2);
-        state = ground ? 23 : 70;
-        Game.run("l", state);
-        Game.setNum("bk", ground ? 0 : 19);
+        meX = mx;
+        meY = Game.num("bc", 0);
+        if (Body.hangs()) {                                           // there is no room to swing it: he webs it with both hands and tears it down
+            state = CLINGS;
+            floorY = Moves.floorBelow(x, Math.max(y, 1));
+            if (floorY < 0 || floorY - y > 420) floorY = y + 420;
+            return;
+        }
+        state = now <= 7 || now == 12 || now == 40 ? STANDS : FLIES;
+        close = Math.abs(x - mx) < CLOSE;
+        Fury.face(side);
+        Body.hold();
+    }
+
+    private static final int LATE = 40;
+
+    /** Too late: it blows up in his hands. */
+    private static void late(short[] px, short[] py, short[][] speed, byte[] kind) throws ReflectiveOperationException {
+        Buttons.used();
+        near = false;
+        if (nextRocket != null) { Rockets.blast(nextRocket); Moves.hurt(); }
+        else {
+            speed[0][danger] = speed[1][danger] = 0;
+            px[danger] = (short) Game.num("bb", 0);                           // the game's own explosion, on him
+            py[danger] = (short) middle();
+            Moves.flyingTime()[danger] = 0;
+        }
+        nextRocket = null;
+        danger = -1;
     }
 
     private static int middle() { return Game.num("bf", 0) + Game.num("bh", 50) / 2; }
@@ -107,52 +133,107 @@ final class Sense {
         return -1;
     }
 
+    private static double angle, part;                                         // where on its way around him it is
+
     private static void swing(int ms, short[] px, short[] py, short[][] speed, byte[] kind, int count) throws ReflectiveOperationException {
         int i = find(px, py, kind, count);
         time += ms;
-        if (i < 0 && (rocket == null || !Rockets.all.contains(rocket))) { done(); return; }
-        int now = Game.num("aX", 0), mx = Game.num("bb", 0), my = middle();
-        boolean ground = state == 23;
-        if (ground && now == 23) {
-            Moves.noWeb();
-            Moves.pose(23, time < 40 ? 0 : time < 90 ? 1 : 2);
+        if (i < 0 && (rocket == null || !Rockets.all.contains(rocket))) { done(false); return; }
+        if (state == CLINGS) { down(ms, px, py, speed, kind, i); return; }
+        if (Game.num("aX", 0) != Venom.HELD) Body.hold();
+        Body.hold();
+        part = Math.max(0, Math.min(1, (time - REACHES) / (double) swing()));
+        int lift = state == FLIES ? (int) Math.round(14 * Math.sin(part * Math.PI * .8)) : 0;
+        while (lift > 0 && Moves.solid(meX, meY - 54 - lift)) lift--;
+        Moves.place(meX, meY - lift);
+        if (time <= REACHES) return;
+        // once around over his head, like a lasso, ending on the side of the one who sent it
+        int my = middle();
+        double soft = part * part * (3 - 2 * part), end = side > 0 ? 0 : Math.PI, turn = end - from;
+        double full = side > 0 ? Math.PI * 2 : -Math.PI * 2;                   // over the head towards him
+        while (turn * full < 0 || Math.abs(turn) < Math.PI * 1.1) turn += full;
+        angle = from + turn * soft;
+        double in = Math.min(1, part * 2.5);
+        if (close) {                                                           // on the ground once around on his heel, with it in his hands; in the air his foot sends it back
+            if (state == STANDS) angle = from + (side > 0 ? 1 : -1) * Math.PI * 2 * soft + (Math.cos(from) * side < 0 ? Math.PI * soft : 0);
+            x = (int) Math.round(startX + (meX + (state == STANDS ? Math.cos(angle) * 27 : side * 30) - startX) * in);
+            y = (int) Math.round(startY + (my - 8 + (state == STANDS ? Math.sin(angle) * 5 : 0) - startY) * in);
+        } else {
+        x = (int) Math.round(startX + (meX + Math.cos(angle) * ROUND - startX) * in);
+        y = (int) Math.round(startY + (my - (state == FLIES ? 4 : 30) + Math.sin(angle) * (state == FLIES ? 44 : 16) - startY) * in);
         }
-        if (time > REACHES) {
-            // once around over his head, like a lasso, ending on the side of the one who sent it
-            double part = Math.min(1, (time - REACHES) / (double) SWING), soft = part * part * (3 - 2 * part);
-            double end = side > 0 ? 0 : Math.PI, turn = end - from;
-            double full = side > 0 ? Math.PI * 2 : -Math.PI * 2;               // over the head towards him
-            while (turn * full < 0 || Math.abs(turn) < Math.PI * 1.1) turn += full;
-            double angle = from + turn * soft, in = Math.min(1, part * 2.5);
-            x = (int) Math.round(startX + (mx + Math.cos(angle) * ROUND - startX) * in);
-            y = (int) Math.round(startY + (my - 36 + Math.sin(angle) * 14 - startY) * in);
-            if (rocket != null) {
-                rocket.x = x;
-                rocket.y = y;
-                if (part < 1) return;
-                rocket.held = false;
-                rocket.returned = true;
-                rocket.time = 0;
-                rocket.vx = side * 260;
-                rocket.vy = 0;
-                Game.run("g", 7);
-                done();
-                return;
-            }
-            speed[0][i] = speed[1][i] = 0;
-            px[i] = (short) x;
-            py[i] = (short) y;
+        x = (int) Math.round(Body.inside(meX, my - 8, x, 14));                  // not through a wall, and not through the ceiling
+        y = (int) Math.round(Body.below(x, my, y, 8));
+        if (rocket != null) {
+            double goX = x - rocket.x, goY = y - rocket.y;
+            if (Math.hypot(goX, goY) > 1.5) toward(part > .85 ? (side > 0 ? 0 : Math.PI) : Math.atan2(goY, goX), ms * .022);
+            rocket.x = x;
+            rocket.y = y;
             if (part < 1) return;
-            kind[i] = BOMB;
-            let(px, py, speed, i);
-            done();
+            rocket.held = false;
+            rocket.returned = true;
+            rocket.time = 0;
+            rocket.vx = side * 260;
+            rocket.vy = 0;
+            Game.run("g", 7);
+            done(true);
+            return;
         }
+        speed[0][i] = speed[1][i] = 0;
+        px[i] = (short) x;
+        py[i] = (short) y;
+        if (part < 1) return;
+        kind[i] = BOMB;
+        let(px, py, speed, i);
+        done(true);
     }
 
-    private static void done() {
+    /** From a wall or a ceiling: a tug with both hands, and it flies down and blows up on the floor, whoever stands there. */
+    private static void down(int ms, short[] px, short[] py, short[][] speed, byte[] kind, int i) throws ReflectiveOperationException {
+        Body.clings(meX, meY);
+        if (time > REACHES + HAULS) {
+            double fall = (time - REACHES - HAULS) / (double) DOWN;
+            if (time - ms <= REACHES + HAULS) Game.run("g", 7);
+            y = (int) Math.round(startY + (floorY - 6 - startY) * Math.min(1, fall * fall));
+            x = startX;
+        } else {
+            x = startX + (time > REACHES ? time / 25 % 2 * 2 - 1 : 0);
+        }
+        boolean there = y >= floorY - 8;
+        if (rocket != null) {
+            toward(time > REACHES + HAULS ? Math.PI / 2 : rocket.turn, ms * .02);
+            rocket.x = x;
+            rocket.y = y;
+            if (!there) return;
+            rocket.held = false;
+            rocket.returned = true;
+            Rockets.blast(rocket);
+            done(false);
+            return;
+        }
+        speed[0][i] = speed[1][i] = 0;
+        px[i] = (short) x;
+        py[i] = (short) y;
+        if (!there) return;
+        kind[i] = BOMB;
+        Moves.flyingTime()[i] = 0;                                             // the game's own explosion, there
+        for (int n = 0; n < Moves.people(); n++) if (Moves.alive(n) && Math.abs(Moves.placeX(n) - x) < 60 && Math.abs(Moves.placeY(n) - y) < 45) Moves.struck(n, Moves.placeX(n) >= x ? 1 : -1, true);
+        done(false);
+    }
+
+    /** Its nose turns that way, not all at once. */
+    private static void toward(double turn, double most) {
+        double off = Math.IEEEremainder(turn - rocket.turn, Math.PI * 2);
+        rocket.turn += Math.max(-most, Math.min(most, off));
+    }
+
+    private static void done(boolean thrown) throws ReflectiveOperationException {
         catching = false;
         rocket = null;
-        if (state == 23 && Game.num("aX", 0) == 23) Game.run("l", 0);
+        if (Game.num("aX", 0) != Venom.HELD) return;
+        if (state == STANDS && thrown) Body.follow(side);
+        else if (state == STANDS) Game.run("l", 0);
+        else if (state == FLIES) { Game.run("l", 19); Game.setNum("bk", 19); }
     }
 
     /** Back to where it came from, faster than it came. */
@@ -196,7 +277,7 @@ final class Sense {
     /** The lines around his head, and the web that holds the thing. */
     static void draw(Graphics g, int left, int top) {
         int hx = Game.num("bb", 0) - left, hy = Game.num("bf", 0) - top + 4;
-        if (near || catching && time < 120) {
+        if (near || (Chiefs.warns() || Foes.warns() || Bosses.warns()) || catching && time < 120) {
             int beat = (int) (System.currentTimeMillis() / 70 % 3);
             int[][] lines = {{-17, -1, -1}, {-11, -9, -1}, {11, -9, 1}, {17, -1, 1}, {-4, -13, 0}, {4, -13, 0}};
             for (int[] l : lines) {
@@ -212,8 +293,22 @@ final class Sense {
             }
         }
         if (!catching) return;
-        int fromX = hx + side * 12, fromY = hy + 16, part = Math.min(time, REACHES);
-        Moves.web(g, fromX, fromY, fromX + (x - left - fromX) * part / REACHES, fromY + (y - top - fromY) * part / REACHES);
-        if (rocket == null) Moves.drawBomb(g, x - left, y - top);
+        double out = Math.min(1, time / (double) REACHES);
+        int mx = Game.num("bb", 0) - left, feet = Game.num("bc", 0) - top, sx = x - left, sy = y - top;
+        if (state == CLINGS) {
+            Body.cling(g, left, top, sx, sy, time > REACHES + HAULS + 60 ? 0 : out, time > REACHES && time < REACHES + HAULS + 60 ? time - REACHES : 0, 4);
+        } else if (state == STANDS) {
+            double tx = sx - mx, ty = sy - feet;
+            if (Math.abs(tx) > 60) { ty += 42; ty = ty * 60 / Math.abs(tx) - 42; tx = Math.signum(tx) * 60; }
+            int[] hand = Body.swings(g, mx, feet, tx, ty, part > 0 ? Math.min(1, .4 + part) : .2, false);
+            if (!close || out < 1) Webs.shot(g, hand[0], hand[1], sx, sy, out);
+        } else {
+            // head over heels, once, with the thing on the other end
+            double roll = part * part * (3 - 2 * part), open = part > .78 ? (part - .78) / .22 : 1 - Math.min(1, time / 110.0);
+            if (close) { Body.kicks(g, mx, feet, side, time / (double) (REACHES + QUICK)); if (rocket == null) Moves.drawBomb(g, sx, sy); return; }
+            Body.flips(g, mx, feet, side, side * roll * Math.PI * 2, open, sx, sy, out >= 1);
+            if (out < 1) Webs.shot(g, mx + side * 16, feet - 36, sx, sy, out);
+        }
+        if (rocket == null) Moves.drawBomb(g, sx, sy);
     }
 }

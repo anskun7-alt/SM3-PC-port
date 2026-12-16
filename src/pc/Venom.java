@@ -10,14 +10,14 @@ import javax.microedition.lcdui.Graphics;
  * A web from one hand pulls him down while the other is a fist already; he punches the floor, black goo runs
  * over all of it to both sides and drips from its edge, and spikes and tendrils shoot up out of it, never the
  * same twice, through everyone who stands there. They hang on them for a moment, then the goo runs back to him.
- * The big ones and the bosses are hurt badly, all others do not get up again. The suit needs some seconds
- * before it can do it once more.
+ * Four at most, and it takes more than half of their strength: who was hurt before does not get up again. The suit
+ * needs twelve seconds before it can do it once more.
  */
 final class Venom {
     private Venom() { }
 
-    private static final int REACH = 190, AIM = 190, WIND_UP = 70, SPREAD = 380, STAB = 90, HOLD = 1500, FREE = 1720, GONE = 2100;
-    private static final int REST = 8000, LIFT = 24, LOW = 1, BACK = 13, FRONT = 15;      // the floor is seen from a little above: so far behind and before the feet
+    private static final int REACH = 140, MOST = 4, AIM = 190, WIND_UP = 70, SPREAD = 380, STAB = 90, HOLD = 1500, FREE = 1720, GONE = 2100;
+    private static final int LIFT = 24, LOW = 1, BACK = 13, FRONT = 15;      // the floor is seen from a little above: so far behind and before the feet
     /** What he is doing for the game meanwhile: one of its own moves in which nobody can hit him. */
     static final int HELD = 32;
 
@@ -26,7 +26,7 @@ final class Venom {
     private static final List<double[]> drops = new ArrayList<>();                         // place, speed
     private static final Random random = new Random();
     private static volatile int time = -1;
-    private static int rest, air = -1, lift, fromY, x, y, side, left, right, seed;
+    private static int air = -1, lift, fromY, x, y, side, left, right, seed;
     private static boolean doing, bossHit;
 
     /** Is he doing it right now? (The goo may still be there when he is not.) */
@@ -35,10 +35,9 @@ final class Venom {
     static void clear() { time = air = -1; doing = false; caught.clear(); spikes.clear(); arms.clear(); drops.clear(); }
 
     static void step(int ms, boolean free) throws ReflectiveOperationException {
-        if (rest > 0) rest -= ms;
         if (air >= 0) { down(ms); return; }
         if (time >= 0) { go(ms); return; }
-        if (!free || rest > 0 || !Moves.black() || !Input.ownWeb()) return;
+        if (!free || !Spikes.ready() || !Moves.black() || !Input.ownWeb()) return;
         if (!Moves.air(Game.num("aX", 0)) || Game.flag("R", false) || Game.flag("al", false)) return;
         x = Game.num("bb", 0);
         fromY = Game.num("bc", 0);
@@ -47,6 +46,8 @@ final class Venom {
         if (near()) Prompts.offer("Venom spikes", Prompts.WEB, Prompts.FINISH);
         if (!Buttons.both()) return;
         Buttons.used();
+        Spikes.used();
+        Fair.cost(50);
         side = Game.flag("U", false) ? 1 : -1;
         lift = Math.max(7, 58 - (y - fromY));                                              // out of a low jump he rises first
         while (lift > 7 && (Moves.solid(x, fromY - lift - 50) || Moves.solid(x, fromY - lift - 28))) lift -= 3;
@@ -64,7 +65,7 @@ final class Venom {
     /** In the air: the web flies to the floor, then it pulls him down, the fist above his head. */
     private static void down(int ms) throws ReflectiveOperationException {
         air += ms;
-        if (Game.ask("h", false)) { clear(); rest = 1000; return; }                        // he was hit
+        if (Game.ask("h", false)) { clear(); return; }                        // he was hit
         hold();
         if (air < AIM) {
             Moves.pose(22, 1);
@@ -79,10 +80,13 @@ final class Venom {
             return;
         }
         air = -1;
-        Moves.pose(69, 1);
+        fist();
         Moves.place(x, y);
         open();
     }
+
+    /** Down on one knee, the fist in the floor. */
+    static void fist() throws ReflectiveOperationException { if (Art.ready()) Art.pose(Art.FIST); else Moves.pose(72, 3); }
 
     /** On the ground, with nothing else going on. */
     static boolean stands() {
@@ -147,7 +151,7 @@ final class Venom {
 
     private static boolean near() throws ReflectiveOperationException {
         for (int i = 0; i < Moves.people(); i++)
-            if (stabbed(i) && Math.abs(Moves.placeX(i) - x) < REACH - 30 && Moves.open(x, Moves.placeX(i), y)) return true;
+            if (stabbed(i) && Math.abs(Moves.placeX(i) - x) < REACH - 10 && Moves.open(x, Moves.placeX(i), y)) return true;
         return false;
     }
 
@@ -175,7 +179,7 @@ final class Venom {
                 time = Math.max(time, HOLD);
             } else {
                 Moves.noWeb();
-                if (time < WIND_UP) Moves.pose(69, 1); else if (time < HOLD + 60) Moves.pose(72, 2); else Moves.pose(72, 3);
+                if (time < HOLD + 60) fist(); else if (time < HOLD + 150) Art.picture(52); else Art.picture(53);
                 Moves.place(x + (time > WIND_UP && time < WIND_UP + 260 ? time / 35 % 2 : 0), y);
             }
         }
@@ -190,7 +194,7 @@ final class Venom {
             for (Goo s : spikes) if (s.since < 0 && Math.abs(s.x - x) + 10 < wide) s.since = time + s.wait;
             for (int i = 0; i < Moves.people(); i++) {
                 int ex = Moves.placeX(i);
-                if (ex < left - 4 || ex > right + 4 || Math.abs(ex - x) + 8 > wide || hangs(i) || !stabbed(i)) continue;
+                if (ex < left - 4 || ex > right + 4 || Math.abs(ex - x) + 8 > wide || hangs(i) || !stabbed(i) || caught.size() >= MOST) continue;
                 stab(i, ex);
             }
         }
@@ -203,7 +207,7 @@ final class Venom {
             doing = false;
             if (Game.num("aX", 0) == HELD) Game.run("l", 0);
         }
-        if (time >= GONE) { clear(); rest = REST; }
+        if (time >= GONE) clear();
     }
 
     private static boolean hangs(int i) {
@@ -226,14 +230,14 @@ final class Venom {
         Game.run("g", 9);
         Blood.splash(ex, y - 40, 0, 16, y);
         Blood.splash(ex, y - 46, way, 6, y);
-        if (boss) { bossHit = true; Game.run("p", 60); return; }
+        if (boss) { bossHit = true; Game.run("p", 40); return; }
         Moves.fall(i, way);
         caught.add(new int[] {i, ex, time});
     }
 
     /** The spikes let go of them. */
     private static void let() throws ReflectiveOperationException {
-        for (int[] c : caught) Moves.drop(c[0], c[1], y);
+        for (int[] c : caught) Moves.pierced(c[0], c[1], y);
         caught.clear();
     }
 
@@ -243,8 +247,8 @@ final class Venom {
         int in = air;
         if (in >= 0) {                                                                     // the web that pulls him
             int hx = x - viewX + side * (in < AIM ? 14 : 9), hy = Game.num("bc", 0) - viewY - (in < AIM ? 31 : 30), far = y + 4 - viewY - hy, to = in < 110 ? far * in / 110 : far;
-            Moves.web(g, hx, hy, hx + side * (in < AIM ? 4 : 2), hy + to);
-            if (in >= 110) for (int i = -2; i <= 2; i++) g.drawLine(hx + side * 2, hy + far - 3, hx + side * 2 + i * 4, hy + far + 2 - Math.abs(i));
+            if (in < 110) Webs.shot(g, hx, hy, hx + side * (in < AIM ? 4 : 2), hy + far, in / 110.0);
+            else { Webs.string(g, hx, hy, hx + side * (in < AIM ? 4 : 2), hy + far); Webs.net(g, hx + side * 2, hy + far - 2, 0, (in - 110) / 90.0); }
             return;
         }
         int t = time;

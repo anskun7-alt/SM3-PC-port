@@ -38,9 +38,18 @@ public final class Fixes {
 
     private static int lostThrow, windUp;
 
+    /** Beside a sign its text stays open. A talk box that comes then takes the text away when it closes, and the game fell
+     *  over the sign without a text. Now he simply comes upon the sign once more. */
+    private static void sign() {
+        if (!Game.flag("aK", false) || Game.words("n") != null) return;
+        Game.setFlag("aK", false);
+        Game.setNum("dk", -1);
+    }
+
     /** Called by the game's loop once in every picture. */
     static void step() {
         if (OFF || missing || !Game.playing() || Game.canvas() == null) return;
+        sign();
         try {
             if (canvas != Game.canvas()) find();
             if (missing) return;
@@ -210,9 +219,36 @@ public final class Fixes {
             box.setInt(null, wasX - 25);
             return;
         }
+        // inside without a last place that helps, or half inside the edge of a wall: out on the nearer side
+        if (map != null && !Game.flag("aP", false)) {
+            int free = beside(map, across, x, y);
+            if (free != x) {
+                playerX.setInt(null, free);
+                playerFineX.setInt(null, free << 8);
+                box.setInt(null, free - 25);
+                x = free;
+            }
+        }
         wasMap = map;
         wasX = x;
         wasY = y;
+    }
+
+    private static final int THIN = 13;
+
+    /** The place nearest to x where nothing of him is in a wall; x itself when all is well. */
+    private static int beside(byte[] map, int across, int x, int y) {
+        if (!wall(map, across, x / TILE, y)) {
+            boolean left = wall(map, across, (x - THIN) / TILE, y), right = wall(map, across, (x + THIN) / TILE, y);
+            if (left == right) return x;
+            return left ? ((x - THIN) / TILE + 1) * TILE + THIN : (x + THIN) / TILE * TILE - THIN - 1;
+        }
+        for (int far = 1; far < across; far++) {
+            int l = x / TILE - far, r = x / TILE + far;
+            if (l >= 0 && !wall(map, across, l, y)) return (l + 1) * TILE - 25;
+            if (r < across && !wall(map, across, r, y)) return r * TILE + 25;
+        }
+        return x;
     }
 
     /** Is this column solid all the way from his knees to his chest? (A step or a roof edge is not a wall.) */
@@ -233,7 +269,7 @@ public final class Fixes {
         short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null), left = (short[]) enemyBox.get(null), top = (short[]) enemyBoxTop.get(null);
         byte[] what = (byte[]) enemyDoing.get(null);
         int found = -1;
-        boolean standing = !Game.flag("R", false) && (now == 0 || now >= 2 && now <= 7 || now == WEB_WIND_UP || now == WEB_OUT);
+        boolean standing = !Game.flag("R", false) && (now >= 0 && now <= 7 || now == WEB_WIND_UP || now == WEB_OUT);
         if (standing && ex != null && what != null && !Game.flag("aP", false)) {
             for (int i = 0; i < count && i < ex.length; i++) {
                 boolean up = what[i] < 17;                             // on his feet, not webbed, hit or beaten

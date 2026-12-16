@@ -38,6 +38,12 @@ final class Buttons {
     private static int close = -1, target = -1, ballX;
     private static boolean flew;
 
+    /** The punch button was pressed and nothing has used it yet. */
+    static boolean hands() { return punch; }
+    static void handsUsed() { punch = false; }
+    /** After the leap at someone: the press counts once more, for the blow itself. */
+    static void again() { punch = true; punchFor = 0; }
+
     /** The press has been used. */
     static void used() { web = finisher = false; webAgo = finishAgo = 999; }
 
@@ -170,9 +176,18 @@ final class Buttons {
     }
 
     /** A ball on its way: it does not stop before the edge of the screen, and it goes to the one it was meant for. */
+    private static int lastX;
+
     private static void ball(short[] clock) throws ReflectiveOperationException {
         boolean flies = Game.flag("Z", false);
         int now = Game.num("aX", 0), x = Game.num("bz", 0);
+        if (flies && flew && x != lastX && Math.abs(x - lastX) < 40) {             // the web is nearly twice as fast as it was on the phone
+            int way = x > lastX ? 1 : -1, more = Math.abs(x - lastX) * 4 / 5;
+            while (more > 0 && Moves.solid(x + way * (more + 8), Game.num("bA", 0))) more -= 4;
+            if (target >= 0) more = Math.min(more, Math.max(0, way * (Moves.placeX(target) - x) - 10));
+            if (more > 0) { x += way * more; Game.setNum("bz", x); }
+        }
+        lastX = x;
         if (close >= 0 && now != WIND_UP) {                                    // too near for a ball: he has the web on him at once
             int i = close;
             close = -1;

@@ -90,7 +90,7 @@ public final class GameLoader extends ClassLoader {
     private byte[] patch(String className, byte[] bytes) {
         if (width != ORIGINAL_WIDTH) bytes = widen(className, bytes);
         if (className.equals("a")) shortBar(bytes);
-        return className.equals("c") ? patchSleep(bytes) : bytes;
+        return className.equals("c") ? patchPeople(patchSleep(bytes)) : bytes;
     }
 
     /** The game's texts: the About page gets the PC port's special thanks (see Credits), and the
@@ -340,12 +340,53 @@ public final class GameLoader extends ClassLoader {
         }
     }
 
+    /**
+     * Before the game puts a person together from his small pictures it calls {@link Troopers#next}, so that
+     * one person can look different from the others of his kind. The call goes in front of the routine.
+     */
+    private static byte[] patchPeople(byte[] b) {
+        try {
+            Integer start = codeOffsets(b).get("a(Ljavax/microedition/lcdui/Graphics;[Lb;IIII)V");
+            int count = u2(b, 8), end = poolEnd(b);
+            if (start == null || count + 6 > 0xFFFF) throw new IllegalStateException("no such routine");
+            ByteArrayOutputStream add = new ByteArrayOutputStream();
+            text(add, "pc/Troopers");                                 // count
+            add.write(7); two(add, count);                            // count + 1: the class
+            text(add, "next");                                        // count + 2
+            text(add, "(Ljavax/microedition/lcdui/Graphics;[Ljava/lang/Object;IIII)I");    // count + 3
+            add.write(12); two(add, count + 2); two(add, count + 3);  // count + 4
+            add.write(10); two(add, count + 1); two(add, count + 4);  // count + 5: the routine
+            byte[] extra = add.toByteArray();
+            int call = count + 5;
+            int[] code = {0x2B, 0x2C, 0x1D, 0x15, 4, 0x15, 5, 0x15, 6, 0xB8, call >> 8, call, 0x36, 4};   // what the routine was given, the call, and its answer is the new x
+            int s = start, attribute = s - 14, length = (u2(b, attribute + 2) << 16) | u2(b, attribute + 4), codeLength = (u2(b, s - 4) << 16) | u2(b, s - 2);
+            if (u2(b, s + codeLength) != 0) throw new IllegalStateException("the routine has exceptions");
+            byte[] out = new byte[b.length + extra.length + code.length];
+            System.arraycopy(b, 0, out, 0, end);
+            System.arraycopy(extra, 0, out, end, extra.length);
+            System.arraycopy(b, end, out, end + extra.length, s - end);
+            int at = s + extra.length;
+            for (int i = 0; i < code.length; i++) out[at + i] = (byte) code[i];
+            System.arraycopy(b, s, out, at + code.length, b.length - s);
+            put2(out, 8, count + 6);
+            length += code.length;
+            codeLength += code.length;
+            put2(out, at - 12, length >> 16); put2(out, at - 10, length);
+            put2(out, at - 8, Math.max(6, u2(b, s - 8)));
+            put2(out, at - 4, codeLength >> 16); put2(out, at - 2, codeLength);
+            return out;
+        } catch (RuntimeException e) {
+            Home.log("people: their pictures are not put together as expected - left as it is", e);
+            return b;
+        }
+    }
+
     private static final long FRAME = 1_000_000_000L / 60;
     private static long nextFrame;
 
     /** Every pause of the game's loop comes here (see patchSleep). */
     public static void sleep(long ms) throws InterruptedException {
-        if (ms == 20) { Prompts.giveBack(); Moves.step(); Prompts.step(); Fixes.step(); }   // once in every picture, after the game has moved everything
+        if (ms == 20) { Tester.step(); Prompts.giveBack(); Body.before(); Moves.step(); Body.after(); Prompts.step(); Fixes.step(); }   // once in every picture, after the game has moved everything
         boolean smooth = Options.smooth;
         shortestFrame(smooth ? 10 : 20);
         if (!smooth || ms != 20) {                 // 20 = the fixed pause in every picture

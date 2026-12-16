@@ -15,7 +15,7 @@ public final class Prompts {
 
     static final int ACTION = 0, UP = 1, RIGHT = 2, DOWN = 3, LEFT = 4, WEB = 5, FINISH = 10;      // 0 to 4: the game's own order of the pictures
     private static final int[] HINT = {5, 1, 4, 2, 3};                                     // where the game keeps each of them in its list h
-    private static final int LINE = 14, MOST = 4;
+    private static final int LINE = 14, MOST = 3;
 
     private static final class Row {
         final int[] buttons; final boolean together; final String text;
@@ -56,7 +56,7 @@ public final class Prompts {
             return;
         }
         if (n > 0) show.add(new Row(java.util.Arrays.copyOf(own, n), false, twice ? "x2" : ""));
-        for (Row r : mine) if (show.size() < MOST) show.add(r);
+        for (Row r : mine) if (show.size() < MOST && !taken(show, r)) show.add(r);
         rows = show;
         hints = h;
         kept = h.clone();
@@ -64,6 +64,20 @@ public final class Prompts {
             for (Row r : mine) for (int b : r.buttons) kept[HINT[b % 5]] = true;
         }
         java.util.Arrays.fill(h, false);                                                   // the game draws none itself
+    }
+
+    /** The same buttons do only one thing: the first move that was offered is the one that happens. */
+    private static boolean taken(List<Row> show, Row r) {
+        for (Row o : show) if (o.together && o.buttons.length == r.buttons.length && java.util.Arrays.equals(o.buttons, r.buttons)) return true;
+        return false;
+    }
+
+    /** Where the lines were drawn last: left, top, right, bottom. A speech box keeps out of their way. */
+    private static volatile int[] place = {0, 0, 0, 0};
+
+    static int above(int left, int top, int right, int bottom) {
+        int[] p = place;
+        return rows.isEmpty() || right < p[0] || left > p[2] || bottom < p[1] || top > p[3] ? top : Math.max(2, p[1] - (bottom - top) - 3);
     }
 
     /** The game asks for its one round button. It means the web when he holds someone on it, or when it asks for it twice. */
@@ -103,8 +117,11 @@ public final class Prompts {
         g.setClip(0, 0, g.getClipWidth(), g.getClipHeight() - 26);
         Game.lettering(16);                                                                // the game's own small letters
         int high = Game.lineHeight();
+        int[] box = {9999, y - (all.size() - 1) * LINE - 7, 0, y + 7};
         for (Row r : all) {
             int wide = width(r), x = Math.max(4, Math.min(middle - wide / 2, g.getClipWidth() - wide - 4));
+            box[0] = Math.min(box[0], x);
+            box[2] = Math.max(box[2], x + wide);
             for (int i = 0; i < r.buttons.length; i++) {
                 if (i > 0) x = sign(g, r.together, r.text.equals("x2"), x, y);
                 x += button(g, r.buttons[i], lit, x, y, r.together && r.buttons.length > 1);
@@ -112,6 +129,7 @@ public final class Prompts {
             if (!r.text.isEmpty() && !r.text.equals("x2")) Game.write(g, r.text, x + 5, y - high / 2, 20);
             y -= LINE;
         }
+        place = box;
         special = "";
     }
 

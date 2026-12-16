@@ -18,8 +18,8 @@ final class Fury {
     private Fury() { }
 
     private static final int NONE = 0, RAGE = 1, BURST = 2;
-    private static final int FULL = 100, BLOW = 8, REST = 8000;
-    private static int move = NONE, time, rest, x, y;
+    private static final int FULL = 100, BLOW = 8;
+    private static int move = NONE, time, x, y;
     private static double rage;
     private static Object level;
     private static short[] health;
@@ -30,8 +30,10 @@ final class Fury {
     static void clear() { move = NONE; caught.clear(); }
     static boolean drawing() { return Moves.black() && Input.ownWeb() && Game.num("ak", 0) != 1; }
 
+    static void most() { rage = FULL; }
+
     static void step(int ms, boolean free) throws ReflectiveOperationException {
-        if (rest > 0) rest -= ms;
+        Spikes.step(ms);
         fill();
         if (move == RAGE) { rage(ms); return; }
         if (move == BURST) { burst(ms); return; }
@@ -40,11 +42,13 @@ final class Fury {
         y = Game.num("bc", 0);
         boolean full = rage >= FULL;
         if (full && within(150) > 0) Prompts.offer("Rage", Game.flag("U", false) ? Prompts.RIGHT : Prompts.LEFT, Prompts.FINISH);
-        if (rest <= 0 && targets().size() > 0) Prompts.offer("Spike burst", Prompts.UP, Prompts.FINISH);
+        if (Spikes.ready() && targets().size() > 0) Prompts.offer("Spike burst", Prompts.UP, Prompts.FINISH);
         if (!Buttons.finisher) return;
         if (full && Moves.way() != 0) begin(RAGE);
-        else if (rest <= 0 && Input.upHeld() && !targets().isEmpty()) {
+        else if (Spikes.ready() && Input.upHeld() && !targets().isEmpty()) {
             begin(BURST);
+            Spikes.used();
+            Fair.cost(50);
             for (int i : targets()) caught.add(new int[] {i, Moves.placeX(i), Moves.placeY(i), 0});
             int[] side = {0, 0};
             caught.sort((a, b) -> Math.abs(a[1] - x) - Math.abs(b[1] - x));
@@ -79,11 +83,11 @@ final class Fury {
     private static void fill() throws ReflectiveOperationException {
         short[] now = Moves.health();
         int own = Game.num("aY", 0), px = Game.num("bb", 0), py = Game.num("bc", 0);
-        if (Moves.map() != level) { level = Moves.map(); rage = rest = 0; health = null; mine = own; clear(); }
+        if (Moves.round() != level) { level = Moves.round(); rage = 0; Spikes.fresh(); health = null; mine = own; clear(); }
         if (Moves.black() && health != null && health.length == now.length && !busy() && !Venom.busy()) {
             for (int i = 0; i < Moves.people(); i++) {
                 int lost = health[i] - now[i];
-                if (lost > 0 && lost < 300 && Math.abs(Moves.placeX(i) - px) < 80 && Math.abs(Moves.placeY(i) - py) < 60) rage = Math.min(FULL, rage + BLOW);
+                if (lost > 0 && lost < 300 && Math.abs(Moves.placeX(i) - px) < 80 && Math.abs(Moves.placeY(i) - py) < 60) { rage = Math.min(FULL, rage + BLOW); Spikes.blow(); }
             }
             if (mine - own > 10) rage = Math.min(FULL, rage + 4);
         }
@@ -102,7 +106,7 @@ final class Fury {
     /** Wind-up and blow: which animation and which step of it. Punches, high and low kicks, a flying kick. */
     private static final int[][] BLOWS = {{38, 2, 39, 0}, {36, 2, 36, 3}, {28, 0, 28, 1}, {30, 1, 31, 0}, {36, 2, 36, 3}, {38, 2, 39, 0}, {26, 2, 26, 3}, {28, 0, 28, 1},
                                           {36, 2, 36, 3}, {30, 1, 31, 0}, {38, 2, 39, 0}, {69, 0, 6, 1}};
-    private static final int WIND = 55, ONE = 150, REACH = 78, END = 420;
+    private static final int WIND = 55, ONE = 150, REACH = 78, END = 1100;                              // at the end he kneels there, out of breath: that is the price
     private static int struck;
     private static final List<int[]> marks = new ArrayList<>();                             // where a blow landed, and when
 
@@ -117,7 +121,7 @@ final class Fury {
             Moves.pose(b[0], b[1]);
         } else {
             if (struck < n) { struck = n; blow(n == last); }
-            Moves.pose(b[2], b[3]);
+            if (n == last) Venom.fist(); else Moves.pose(b[2], b[3]);
         }
         Moves.place(x, y);
         for (int i = 0; i < Moves.people(); i++)                                             // nobody in reach gets to hit back
@@ -126,6 +130,7 @@ final class Fury {
         if (n == last && in > END) {
             move = NONE;
             rage = 0;
+            Fair.cost(70);
             Game.run("l", 0);
         }
     }
@@ -177,6 +182,12 @@ final class Fury {
         List<Integer> all = new ArrayList<>();
         for (int i = 0; i < Moves.people() && all.size() < 8; i++)
             if (Moves.canWeb(i) && Math.abs(Moves.placeX(i) - x) < FAR && Math.abs(Moves.placeY(i) - y) < 70 && Moves.line(x, y, Moves.placeX(i), Moves.placeY(i))) all.add(i);
+        int from = x;
+        while (all.size() > 4) {                                                             // the four nearest
+            int far = all.get(0);
+            for (int i : all) if (Math.abs(Moves.placeX(i) - from) > Math.abs(Moves.placeX(far) - from)) far = i;
+            all.remove((Integer) far);
+        }
         return all;
     }
 
@@ -198,7 +209,7 @@ final class Fury {
                 Moves.fall(c[0], c[3] >= x ? 1 : -1);
                 Blood.splash(c[3], y - 40, 0, 12, y);
             }
-            if (Moves.boss() && Math.abs(Moves.placeX(0) - x) < 70 && Venom.stabbed(0, y, 40)) Game.run("p", 60);
+            if (Moves.boss() && Math.abs(Moves.placeX(0) - x) < 70 && Venom.stabbed(0, y, 40)) Game.run("p", 40);
         }
         for (int[] c : caught) {
             if (time < OUT || time >= HOLD) continue;
@@ -209,20 +220,18 @@ final class Fury {
             else Moves.hold(c[0], c[3], y - Math.min(14, (time - PULLED) / 5));
         }
         if (was < HOLD && time >= HOLD || !here && time < HOLD) {
-            for (int[] c : caught) Moves.drop(c[0], c[3], y);
+            for (int[] c : caught) Moves.pierced(c[0], c[3], y);
             caught.clear();
             time = Math.max(time, HOLD);
         }
         if (time < FREE) return;
         move = NONE;
-        rest = REST;
         if (here) Game.run("l", 0);
     }
 
     // ---- what is seen -----------------------------------------------------------------------------
 
     static void draw(Graphics g, int left, int top) {
-        bar(g);
         if (move == RAGE) {
             for (int[] m : new ArrayList<>(marks)) {
                 int t = time - m[2], px = m[0] - left, py = m[1] - top, from = 3 + t / 14, to = from + 5;
@@ -242,7 +251,8 @@ final class Fury {
             for (int[] c : new ArrayList<>(caught)) {
                 try {
                     int way = c[1] >= x ? 1 : -1, sx = hx + way * 14, tx = Moves.placeX(c[0]) - left - way * 6, ty = Moves.placeY(c[0]) - top - 30, part = Math.min(OUT, time);
-                    Moves.web(g, sx, hy, sx + (tx - sx) * part / OUT, hy + (ty - hy) * part / OUT);
+                    Webs.shot(g, sx, hy, tx, ty, part / (double) OUT);
+                    if (time > OUT) Webs.wraps(g, tx + way * 6, ty + 30, (time - OUT) / 160.0, false, 0);
                 } catch (ReflectiveOperationException e) { return; }
             }
             return;
@@ -251,21 +261,10 @@ final class Fury {
         for (Goo s : new ArrayList<>(spikes)) s.draw(g, left, top, Math.max(0, Math.min(1, (time - PULLED - s.wait) / (double) (s.curl == 0 ? STAB : 260))) * sinks, time);
     }
 
-    /** The rage bar, above the health bar, beside the round badge. */
-    private static void bar(Graphics g) {
+    /** The two meters in the corner at the top right: the rage (his blows fill it) and the goo for the spikes (it comes back by itself). */
+    static void bars(Graphics g) {
         if (!drawing()) return;
-        int high = g.getClipHeight(), px = 126, py = high - 12, wide = 70, part = (int) (wide * rage / FULL);
-        boolean full = rage >= FULL, lit = System.currentTimeMillis() / 160 % 2 == 0;
-        Game.lettering(16);
-        Game.write(g, "RAGE", px, py - 1 - Game.lineHeight() / 2 + 3, 20);
-        px += Game.textWidth("RAGE") + 6;
-        g.setColor(0x05070E);
-        g.fillRect(px - 1, py - 1, wide + 2, 7);
-        g.setColor(0x2A3A52);
-        g.fillRect(px, py, wide, 5);
-        g.setColor(full && lit ? 0xFFFFFF : full || move == RAGE ? 0xD8E8FF : 0x6E7C96);
-        g.fillRect(px, py, part, 5);
-        g.setColor(0x0A0A12);
-        g.fillRect(px, py + 3, part, 2);
+        Spikes.bar(g, 0, rage / FULL, "RAGE", 0x9A2430, 0xFF6A5A, move == RAGE);
+        Spikes.draw(g, 1);
     }
 }

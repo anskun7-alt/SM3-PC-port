@@ -22,6 +22,7 @@ public class Image {
     BufferedImage shown() {
         if (hasButtons == null) hasButtons = !made && pc.KeyArt.showsButtons(pixels);
         if (!hasButtons) {
+            if (pc.Troopers.dyes(this)) return pc.Troopers.copy(pixels, pixels, 1);
             int much = made ? 0 : pc.Blood.on(pixels);
             if (much == 0) return pixels;
             if (bloodMuch != much || bloody == null) { bloody = pc.Blood.copy(pixels, pixels, 1, much); bloodMuch = much; }
@@ -55,6 +56,7 @@ public class Image {
             if (name == null) name = pc.Textures.nameOf(pixels);
             if (!name.isEmpty()) big = pc.Textures.enhanced(name, pixels, scale);
         }
+        if (big != null && pc.Troopers.dyes(this)) return pc.Troopers.copy(pixels, big, scale);
         int much = big == null ? 0 : pc.Blood.on(pixels);
         if (much > 0) {
             if (bloodyBigMuch != much || bloodyOf != big) { bloodyBig = pc.Blood.copy(pixels, big, scale, much); bloodyBigMuch = much; bloodyOf = big; }
@@ -78,7 +80,7 @@ public class Image {
      */
     BufferedImage solidPiece(int sx, int sy, int sw, int sh) {
         BufferedImage b = big;
-        if (b == null || sw <= 0 || sh <= 0 || pc.Blood.on(pixels) > 0) return null;
+        if (b == null || sw <= 0 || sh <= 0 || pc.Troopers.dyes(this) || pc.Blood.on(pixels) > 0) return null;
         long key = ((long) sx << 48) ^ ((long) sy << 32) ^ ((long) sw << 16) ^ sh;
         Boolean known = solidParts.get(key);
         if (known == null) {

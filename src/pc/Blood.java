@@ -9,7 +9,7 @@ import javax.microedition.lcdui.Graphics;
 /**
  * The black suit is the brutal one. Its hard moves (see Moves) and its punches draw a little blood: some
  * drops, small stains where they land, and the more he hits with his own hands, the more of it
- * stays on him - on the pieces of his own picture, so it moves with his body. A new level starts clean.
+ * stays on him - on the pieces of his own picture, so it moves with his body. The suit soaks it up again, bit by bit. A new level starts clean.
  * The red suit never draws any. Settings > Display > Blood switches it off.
  */
 public final class Blood {
@@ -70,6 +70,9 @@ public final class Blood {
         on = now;
     }
 
+    private static final int SOAKS = 2600;                                           // one blow of it is gone after so long: the suit drinks it
+    private static int dry;
+
     /** Once in every picture: the drops fall; an enemy right beside him who loses strength was hit by his hands. */
     static void step(int ms, Object map, short[] ex, short[] ey, short[] strength, int count, int first, boolean byHand) {
         if (map != level) {
@@ -86,6 +89,13 @@ public final class Blood {
                 splash(ex[i], ey[i] - 36, ex[i] >= x ? 1 : -1, 2 + random.nextInt(3), ey[i]);
                 soak(1);
             }
+        }
+        if (hits > 0 && (dry += ms) >= SOAKS) {
+            dry = 0;
+            hits = Math.min(hits, HITS[2] + 4) - 1;
+            int now = 0;
+            while (now < HITS.length && hits >= HITS[now]) now++;
+            on = now;
         }
         before = count;
         if (health == null || health.length != strength.length) health = new short[strength.length];

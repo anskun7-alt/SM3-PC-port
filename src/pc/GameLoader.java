@@ -89,6 +89,7 @@ public final class GameLoader extends ClassLoader {
 
     private byte[] patch(String className, byte[] bytes) {
         if (width != ORIGINAL_WIDTH) bytes = widen(className, bytes);
+        if (className.equals("a")) shortBar(bytes);
         return className.equals("c") ? patchSleep(bytes) : bytes;
     }
 
@@ -131,6 +132,26 @@ public final class GameLoader extends ClassLoader {
         for (int i = 0; i < all.length; i++) if (lastTexts.toUpperCase().startsWith(all[i])) return i;
         return 0;
     }
+
+    /** The health bar ended 51 before the right edge ("screen width - 51"); now a fixed place, see Hud. */
+    private void shortBar(byte[] b) {
+        Integer start = codeOffsets(b).get("<clinit>()V");
+        int at = start == null ? -1 : start + 127;
+        if (at < 0 || at + 6 > b.length || (b[at] & 0xFF) != READ_FIELD || b[at + 3] != 0x10 || b[at + 4] != 51 || b[at + 5] != 0x64) {
+            Home.log("health bar: not what was expected - left as it is");
+            return;
+        }
+        int number = Hud.barEnd(width) + 51;
+        b[at] = PUSH;
+        b[at + 1] = (byte) (number >> 8);
+        b[at + 2] = (byte) number;
+        shortBar = true;
+    }
+
+    private static volatile boolean shortBar;
+
+    /** Is the health bar short, with room beside it? */
+    public static boolean shortBar() { return shortBar; }
 
     private byte[] widen(String className, byte[] bytes) {
         Map<String, Integer> code = null;
@@ -324,7 +345,7 @@ public final class GameLoader extends ClassLoader {
 
     /** Every pause of the game's loop comes here (see patchSleep). */
     public static void sleep(long ms) throws InterruptedException {
-        if (ms == 20) { Moves.step(); Fixes.step(); }   // once in every picture, after the game has moved everything
+        if (ms == 20) { Prompts.giveBack(); Moves.step(); Prompts.step(); Fixes.step(); }   // once in every picture, after the game has moved everything
         boolean smooth = Options.smooth;
         shortestFrame(smooth ? 10 : 20);
         if (!smooth || ms != 20) {                 // 20 = the fixed pause in every picture

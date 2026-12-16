@@ -12,6 +12,7 @@ public class Image {
     private final boolean made;           // an empty picture the game draws into itself
     private BufferedImage keyCopy;        // the same picture with the player's own buttons on it
     private String keyCopyFor;
+    private final java.util.HashMap<String, BufferedImage> keyCopies = new java.util.HashMap<>();      // several buttons show in one picture
     private Boolean hasButtons;
     private String name;                  // the picture's file name in the textures folder ("" = none)
     private BufferedImage big;            // its enhanced version, at "bigScale" times the size
@@ -20,10 +21,19 @@ public class Image {
     /** What to draw: the picture, or (button hints) its copy that shows the player's own buttons. */
     BufferedImage shown() {
         if (hasButtons == null) hasButtons = !made && pc.KeyArt.showsButtons(pixels);
-        if (!hasButtons) return pixels;
-        String now = pc.Input.hintStamp() + (pixels.getWidth() == 52 ? pc.Moves.buttonShown() : "");
+        if (!hasButtons) {
+            int much = made ? 0 : pc.Blood.on(pixels);
+            if (much == 0) return pixels;
+            if (bloodMuch != much || bloody == null) { bloody = pc.Blood.copy(pixels, pixels, 1, much); bloodMuch = much; }
+            return bloody;
+        }
+        String now = pc.Input.hintStamp() + (pixels.getWidth() == 52 ? pc.Prompts.buttonShown() : "");
         if (!now.equals(keyCopyFor)) {
-            keyCopy = pc.Input.hintKind().equals("original") ? null : pc.KeyArt.pcVersion(pixels);
+            if (!keyCopies.containsKey(now)) {
+                if (keyCopies.size() > 20) keyCopies.clear();
+                keyCopies.put(now, pc.Input.hintKind().equals("original") ? null : pc.KeyArt.pcVersion(pixels));
+            }
+            keyCopy = keyCopies.get(now);
             keyCopyFor = now;
         }
         return keyCopy == null ? pixels : keyCopy;
@@ -45,9 +55,17 @@ public class Image {
             if (name == null) name = pc.Textures.nameOf(pixels);
             if (!name.isEmpty()) big = pc.Textures.enhanced(name, pixels, scale);
         }
+        int much = big == null ? 0 : pc.Blood.on(pixels);
+        if (much > 0) {
+            if (bloodyBigMuch != much || bloodyOf != big) { bloodyBig = pc.Blood.copy(pixels, big, scale, much); bloodyBigMuch = much; bloodyOf = big; }
+            return bloodyBig;
+        }
         // a picture of buttons shows the player's own buttons instead (unless hints are the phone's)
         return big != null && shown() != pixels ? null : big;
     }
+
+    private BufferedImage bloody, bloodyBig, bloodyOf;       // Spider-Man in the black suit after many blows (see pc.Blood)
+    private int bloodMuch, bloodyBigMuch;
 
     private BufferedImage bigSolid;       // the enhanced version without its see-through layer
     private final java.util.HashMap<Long, Boolean> solidParts = new java.util.HashMap<>();
@@ -60,7 +78,7 @@ public class Image {
      */
     BufferedImage solidPiece(int sx, int sy, int sw, int sh) {
         BufferedImage b = big;
-        if (b == null || sw <= 0 || sh <= 0) return null;
+        if (b == null || sw <= 0 || sh <= 0 || pc.Blood.on(pixels) > 0) return null;
         long key = ((long) sx << 48) ^ ((long) sy << 32) ^ ((long) sw << 16) ^ sh;
         Boolean known = solidParts.get(key);
         if (known == null) {

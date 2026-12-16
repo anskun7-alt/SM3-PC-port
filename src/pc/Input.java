@@ -147,7 +147,7 @@ public final class Input {
     /** On a wall or swinging, "up" climbs and swings higher; standing or in the air it would jump. */
     private static boolean upWorks() {
         if (!freePlay()) return true;
-        return Game.flag("R", false) || swinging() || Moves.kickUp();   // on a wall or ceiling, swinging, or kicking an enemy up
+        return Game.flag("R", false) || swinging() || Prompts.kickUp();   // on a wall or ceiling, swinging, or kicking an enemy up
     }
 
     /** Is an "up" key or button down right now, whether or not the game is told? */
@@ -211,13 +211,47 @@ public final class Input {
                 if (wayOff() != 0) want.add(wayOff());
             }
         }
+        int side = Moves.throwSide, way = side > 0 ? Keys.RIGHT : side < 0 ? Keys.LEFT : 0;
+        if (later != 0 && !Moves.busy() && (way != later || System.nanoTime() - laterSince > 170_000_000L)) {
+            Window.key(later, true);                             // the action button did not follow: the direction alone
+            later = 0;
+        }
         for (Integer b : new HashSet<>(told)) {
-            if (!want.contains(b)) { told.remove(b); Window.key(b, false); }
+            if (want.contains(b)) continue;
+            told.remove(b);
+            if (b == later) {
+                later = 0;
+                if (!Moves.busy()) Window.key(b, true);          // a short press
+            }
+            Window.key(b, false);
         }
         for (Integer b : want) {
-            if (told.add(b)) Window.key(b, true);
+            if (!told.add(b)) continue;
+            // towards a dazed enemy + the action button throws him at the others (see Moves). The direction
+            // alone is a blow of the game's own, so it waits a moment for the second button.
+            if (way != 0 && b == Keys.ACTION && want.contains(way)) { Moves.throwAsked = true; continue; }
+            if (way != 0 && b == way && Moves.blowSideways()) { later = b; laterSince = System.nanoTime(); continue; }
+            Window.key(b, true);
         }
     }
+
+    private static int later;
+    private static long laterSince;
+
+    /** The directions the player holds down right now, as the game counts them. */
+    static int heldBits() {
+        synchronized (lock) {
+            int b = 0;
+            if (told.contains(Keys.UP) || told.contains((int) '2')) b |= 262146;
+            if (told.contains(Keys.DOWN) || told.contains((int) '8')) b |= 16777280;
+            if (told.contains(Keys.LEFT) || told.contains((int) '4')) b |= 1048580;
+            if (told.contains(Keys.RIGHT) || told.contains((int) '6')) b |= 4194336;
+            return b;
+        }
+    }
+
+    /** Would "up" climb or swing higher now, and not jump? */
+    static boolean climbs() { return Options.newKeys && (Game.flag("R", false) || swinging()); }
 
     // ---- the buttons to show in hints ------------------------------------------------------------
 

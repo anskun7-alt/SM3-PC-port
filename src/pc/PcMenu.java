@@ -395,6 +395,10 @@ public final class PcMenu {
                 Options.quick ? word("Jumps, webs and guns start a little sooner") : word("As on the phone"), quick, d -> quick.run()));
         Runnable moves = () -> { Options.moves = !Options.moves; if (Options.moves) Options.teachAgain(); Options.save(); };
         r.add(new Row(word("NEW MOVES") + ": " + onOff(Options.moves), word("Ground slam, wall web, ceiling takedown"), moves, d -> moves.run()));
+        if (Options.moves) {
+            Runnable blood = () -> { Options.blood = !Options.blood; Options.save(); };
+            r.add(new Row(word("BLOOD") + ": " + onOff(Options.blood), word("Only in the black suit"), blood, d -> blood.run()));
+        }
         Runnable enhanced = () -> { Options.enhanced = !Options.enhanced; Options.save(); if (Options.enhanced) Textures.rescan(); };
         int found = Options.enhanced ? Textures.count() : 0;
         r.add(new Row(word("GRAPHICS") + ": " + word(Options.enhanced ? "ENHANCED" : "ORIGINAL"),
@@ -478,6 +482,7 @@ public final class PcMenu {
         {"SMOOTH", "FLUIDE", "FLUIDO", "FLUSSIG", "FLUIDO", "FLUIDO"},
         {"ACTIONS", "ACTIONS", "AZIONI", "AKTIONEN", "ACCIONES", "ACOES"},
         {"NEW MOVES", "NOUVEAUX COUPS", "NUOVE MOSSE", "NEUE ANGRIFFE", "GOLPES NUEVOS", "GOLPES NOVOS"},
+        {"BLOOD", "SANG", "SANGUE", "BLUT", "SANGRE", "SANGUE"},
         {"QUICK", "RAPIDES", "RAPIDE", "SCHNELL", "RAPIDAS", "RAPIDAS"},
         {"GRAPHICS", "GRAPHISMES", "GRAFICA", "GRAFIK", "GRAFICOS", "GRAFICOS"},
         {"ENHANCED", "AMELIORES", "MIGLIORATA", "VERBESSERT", "MEJORADOS", "MELHORADOS"},

@@ -28,6 +28,8 @@ public final class Options {
     public static volatile boolean quick = true;
     /** Our own new moves (the ground slam ...); false = only the moves the phone game had. */
     public static volatile boolean moves = true;
+    /** A little blood when the black suit's hard moves and fists hit (see Blood). */
+    public static volatile boolean blood = true;
     /** The new moves whose lesson has been shown ("slam hang wall"): each is taught once. (Above the reading of the file, or it is emptied again.) */
     private static String lessons = "";
     /** Button hints: auto (what you are playing with), original (the phone's symbols), keyboard, xbox, playstation. */
@@ -98,6 +100,7 @@ public final class Options {
                     case "controls": newKeys = value.equals("new"); break;
                     case "smooth": smooth = on; break;
                     case "new moves": moves = on; break;
+                    case "blood": blood = on; break;
                     case "lessons seen": lessons = value; break;
                     case "actions": quick = !value.equals("original"); break;
                     case "pc keys": hints = on ? "auto" : "original"; break;          // the older name
@@ -147,6 +150,7 @@ public final class Options {
         lines.add(line("smooth", onOff(smooth), "on = 60 pictures a second, off = the game's own pace"));
         lines.add(line("actions", quick ? "quick" : "original", "quick = jumps, webs and guns start a little sooner, original = as on the phone"));
         lines.add(line("new moves", onOff(moves), "on = the moves added on the PC (ground slam, wall web, ceiling takedown), off = only the game's own"));
+        lines.add(line("blood", onOff(blood), "on = a little blood in the black suit, off = none"));
         lines.add(line("lessons seen", lessons, "new moves already explained in the game; empty = explain them again"));
         lines.add(line("graphics", enhanced ? "enhanced" : "original", "enhanced = the pictures in the textures folder, drawn in more detail"));
         lines.add(line("detail", detail == 0 ? "auto" : String.valueOf(detail), "enhanced graphics: auto, or 1 to 4 times the original detail"));

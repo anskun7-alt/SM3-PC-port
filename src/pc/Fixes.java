@@ -63,7 +63,7 @@ public final class Fixes {
     }
 
     private static final int UP_BIT = 262146, DOWN_BIT = 16777280, ACTION_BIT = 2097408, LEFT_RIGHT = 1048580 | 4194336;
-    private static int putBack;
+    private static int putBack, left;
 
     /**
      * In the air the game does not look at Jump (swing), Down (dive) or the action button (web)
@@ -71,9 +71,14 @@ public final class Fixes {
      * passed over, it is given again with the direction let go for that one picture.
      */
     private static void inTheAir() throws ReflectiveOperationException {
+        int down = Input.heldBits();                                   // what the player really holds now
         synchronized (canvas) {                                        // the game changes its keys under the same lock
+            // a direction the game still believes in although nobody holds it: he would walk on by himself
+            int alone = keysHeld.getInt(canvas) & (UP_BIT | DOWN_BIT | LEFT_RIGHT) & ~down & ~keysPressed.getInt(canvas);
+            if ((alone & left) != 0) keysHeld.setInt(canvas, keysHeld.getInt(canvas) & ~(alone & left));
+            left = alone;
             if (putBack != 0) {                                        // the direction comes back, unless it was let go meanwhile
-                keysHeld.setInt(canvas, keysHeld.getInt(canvas) | putBack & ~keysReleased.getInt(canvas));
+                keysHeld.setInt(canvas, keysHeld.getInt(canvas) | putBack & down & ~keysReleased.getInt(canvas));
                 putBack = 0;
                 return;
             }

@@ -114,13 +114,24 @@ public final class Window {
             try { pc.PcMenu.after(new Graphics(g2, W, H, scale, back)); } finally { g2.dispose(); }
         }
         // a new move: its web and dust go on a copy, so the game's own picture stays as it drew it
-        boolean move = pc.Moves.drawing();
+        boolean move = pc.Moves.drawing(), buttons = pc.Prompts.drawing();
         synchronized (lock) {
             java.awt.Graphics2D g = front.createGraphics();
             g.drawImage(back, 0, 0, null);
             if (move) pc.Moves.draw(new Graphics(g, W, H, scale, front));
             g.dispose();
+            if (pc.Hud.drawing()) {
+                g = front.createGraphics();
+                pc.Hud.draw(new Graphics(g, W, H, scale, front));
+                g.dispose();
+            }
+            if (buttons) {
+                g = front.createGraphics();
+                pc.Prompts.draw(new Graphics(g, W, H, scale, front));
+                g.dispose();
+            }
         }
+        pc.Prompts.giveBack();
         if (panel != null) panel.repaint();
     }
 
@@ -330,11 +341,11 @@ public final class Window {
      * Also used by automated checks.
      */
     public static void inFront(boolean now) {
+        pc.Input.releaseAll();                    // a key let go while another window has the keyboard is never heard
         if (System.currentTimeMillis() < quietUntil) return;
         Canvas c = current;
         if (c == null || now == inFront) return;
         inFront = now;
-        pc.Input.releaseAll();
         try {
             if (now) { c.shown = true; c.showNotify(); }
             else { c.hideNotify(); c.shown = false; }

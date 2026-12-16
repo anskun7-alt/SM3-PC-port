@@ -124,6 +124,33 @@ public final class Game {
         if (canvas() != null) call(classC, canvas, "b", new Class<?>[] {int.class, int.class, int.class}, clock, set, animation);
     }
 
+    /**
+     * One of the game's own small pictures of buttons, its left edge at x and its middle at height y.
+     * which: 0 = the round button, 1 up, 2 right, 3 down, 4 left. Returns its width (g null: draws nothing).
+     */
+    static int button(Graphics g, int which, boolean lit, int x, int y) {
+        try {
+            Object[] all = canvas() == null ? null : pictures("f");
+            Object one = all == null || all.length < 10 ? null : all[lit ? which : which + 5];
+            if (one == null) return 0;
+            Class<?> k = one.getClass();
+            int wide = field(k, "c", short.class).getShort(one), high = field(k, "d", short.class).getShort(one);
+            if (g != null) {
+                int dx = field(k, "a", short.class).getShort(one), dy = field(k, "b", short.class).getShort(one);
+                call(k, one, "a", new Class<?>[] {Graphics.class, int.class, int.class, int.class}, g, x - dx, y - dy - high / 2, 0);
+            }
+            return wide;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /** How wide a line is in the lettering picked last. */
+    static int textWidth(String text) {
+        Object w = canvas() == null ? null : call(classC, canvas, "a", new Class<?>[] {String.class, int.class, int.class}, text, 0, text.length());       // (with the text alone it is another routine)
+        return w instanceof Integer ? (Integer) w : text.length() * 7;
+    }
+
     private static Method drawMethod;
     private static Object drawnBy;
 

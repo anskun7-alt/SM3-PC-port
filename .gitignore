@@ -1,0 +1,23 @@
+# built files
+/build/
+/out/
+/dist/
+
+# never upload the game or its pictures (only the few screenshots in docs)
+*.jar
+*.jad
+*.zip
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+/screenshots/
+!/docs/screenshots/*.jpg
+
+# made when playing
+options.txt
+keys.txt
+log.txt
+problems.txt
+*.sav

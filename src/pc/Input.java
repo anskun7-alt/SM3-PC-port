@@ -1,0 +1,271 @@
+package pc;
+
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import javax.microedition.lcdui.Window;
+
+/**
+ * Everything the player presses, keyboard or controller, comes through here and is passed on to
+ * the game as the phone buttons it knows.
+ *
+ * Jump and Up are two buttons here. On the phone "up" did both. Now:
+ *   Jump  jumps, swings and pulls up. On a wall it jumps off the wall, under a ceiling it lets go.
+ *         It never climbs.
+ *   Up    moves up in menus and talk boxes, climbs when the player is on a wall and swings higher
+ *         when he is swinging. It never makes him jump.
+ * (The original keyboard keys keep the phone's way: the up arrow does both.)
+ *
+ * It also knows what the player touched last, keyboard or controller, so the hints on screen can
+ * show the buttons of the thing in the player's hands.
+ */
+public final class Input {
+    private Input() { }
+
+    /** A controller's "jump" button: jump while playing, OK everywhere else. */
+    static final int PAD_JUMP = -102;
+    /** A controller's "back" button: back in menus, nothing while playing. */
+    static final int PAD_BACK = -103;
+    /** A key the settings pages took: it does nothing more until it is let go. */
+    private static final int TAKEN = -999;
+    /** The phone's own "up", which jumps and climbs (the original keyboard keys). */
+    private static final int BOTH = -104;
+
+    private static final Object lock = new Object();
+    private static final Map<String, int[]> held = new LinkedHashMap<>();   // what is down -> {what it means, what the game was told}
+    private static final Set<Integer> told = new HashSet<>();               // phone buttons the game believes are down
+    private static volatile String last = "keyboard";                       // keyboard, xbox or playstation
+    private static volatile String stamp;
+    private static boolean started;
+
+    /** Starts looking for controllers (once). */
+    public static synchronized void start() {
+        if (started) return;
+        started = true;
+        if (!Boolean.getBoolean("sm3.nopads")) Pads.start();
+    }
+
+    // ---- what comes in ---------------------------------------------------------------------------
+
+    /** A keyboard key went down or up. */
+    public static void key(int pcKey, boolean down) {
+        if (down) used("keyboard");
+        press("k" + pcKey, Keys.meaning(pcKey), down, pcKey, null);
+    }
+
+    /** A controller button went down or up. kind: xbox or playstation; button: A B X Y ... UP DOWN LEFT RIGHT. */
+    public static void pad(String device, String kind, String button, boolean down) {
+        if (down) used(kind);
+        press(device + button, padMeaning(button), down, 0, button);
+    }
+
+    private static int padMeaning(String button) {
+        switch (button) {
+            case "UP": return Keys.UP;
+            case "DOWN": return Keys.DOWN;
+            case "LEFT": return Keys.LEFT;
+            case "RIGHT": return Keys.RIGHT;
+            default: break;
+        }
+        Map<String, String> p = Options.pad;
+        if (button.equals(p.get("jump"))) return PAD_JUMP;
+        if (button.equals(p.get("punch"))) return Keys.ACTION;
+        if (button.equals(p.get("back"))) return PAD_BACK;
+        if (button.equals(p.get("skip"))) return Keys.SELECT;
+        if (button.equals(p.get("pause"))) return Keys.BACK;
+        return 0;
+    }
+
+    private static void press(String id, int meaning, boolean down, int pcKey, String padButton) {
+        synchronized (lock) {
+            if (!down) {
+                held.remove(id);
+            } else if (PcMenu.active()) {
+                // the settings pages take every press while they show. A key held down since before
+                // they opened does nothing until it is let go; a held direction key repeats.
+                int[] h = held.get(id);
+                if (h == null || (h[0] == TAKEN && direction(meaning))) PcMenu.key(meaning, pcKey, padButton);
+                if (h == null) held.put(id, new int[] {TAKEN, 0});
+            } else if (!held.containsKey(id)) {
+                if (meaning == Keys.JUMP && padButton == null && !Options.newKeys) meaning = BOTH;
+                held.put(id, new int[] {meaning, meaning == 0 ? 0 : button(meaning)});
+                if ((meaning == Keys.JUMP || meaning == PAD_JUMP) && clinging()) letGoSince = System.nanoTime();
+            }
+            tell();
+        }
+    }
+
+    private static boolean direction(int meaning) {
+        return meaning == Keys.UP || meaning == Keys.DOWN || meaning == Keys.LEFT || meaning == Keys.RIGHT || meaning == Keys.JUMP;
+    }
+
+    /** Everything is let go (the window lost the keyboard). */
+    public static void releaseAll() {
+        synchronized (lock) {
+            held.clear();
+            tell();
+        }
+    }
+
+    /** Called for every picture the game draws: what "up" may do changes while a key is held. */
+    public static void frame() {
+        synchronized (lock) {
+            if (!held.isEmpty() || !told.isEmpty()) tell();
+        }
+        // the hints follow the thing in the player's hands: the game's texts are read again for it
+        String now = hintStamp();
+        String loaded = GameLoader.textsFor();
+        if (loaded != null && !loaded.equals(now) && Game.ready()) {
+            Game.reloadTexts(GameLoader.lastTexts());
+            if (GameLoader.textsFor() == null || GameLoader.textsFor().equals(loaded)) GameLoader.textsDone(now);   // do not try for ever
+        }
+    }
+
+    // ---- what the game is told -----------------------------------------------------------------
+
+    /** The phone button a meaning stands for right now (0 = none). */
+    private static int button(int meaning) {
+        switch (meaning) {
+            case BOTH: return Keys.UP;
+            case Keys.JUMP: return clinging() || swinging() ? 0 : Keys.UP;
+            case Keys.UP: return upWorks() ? Keys.UP : 0;
+            case PAD_JUMP: return !freePlay() ? Keys.ACTION : clinging() || swinging() ? 0 : Keys.UP;
+            case PAD_BACK: return freePlay() ? 0 : Keys.BACK;
+            case TAKEN: return 0;
+            default: return meaning;
+        }
+    }
+
+    /** the player is being steered (no menu, no talk box). */
+    private static boolean freePlay() {
+        return Game.playing() && Game.num("U", 0) == 0;
+    }
+
+    /** On a wall or swinging, "up" climbs and swings higher; standing or in the air it would jump. */
+    private static boolean upWorks() {
+        if (!freePlay()) return true;
+        return Game.flag("R", false) || swinging();              // on a wall or ceiling, or swinging
+    }
+
+    private static boolean swinging() {
+        int state = Game.num("aX", 0);
+        return freePlay() && (state == 15 || state == 17);
+    }
+
+    /** On the side of a building or under a ceiling (not crouched on the ground, which the game counts the same). */
+    private static boolean clinging() {
+        if (!freePlay() || !Game.flag("R", false)) return false;
+        int state = Game.num("aX", 0);
+        return state == 1 || state == 3 || Game.flag("S", false) && (state == 0 || state == 2);
+    }
+
+    // Jump was pressed on a wall: the game jumps off when "away from the wall" is pressed while he
+    // holds still (down, under a ceiling), so climbing stops for a moment and then that is pressed.
+    private static long letGoSince;
+
+    /** The button that takes him off the wall or ceiling, or 0 while he has not come to rest yet. */
+    private static int wayOff() {
+        int state = Game.num("aX", 0);
+        if (state == 3) return Game.flag("T", false) ? Keys.RIGHT : Keys.LEFT;        // T = the wall is at the left
+        return state == 2 ? Keys.DOWN : 0;
+    }
+
+    private static void tell() {
+        if (Window.canvas() == null) return;                     // the game is not there yet: told later (see frame)
+        Set<Integer> want = new HashSet<>();
+        if (!PcMenu.active()) {
+            for (int[] h : held.values()) {
+                if (h[0] == Keys.UP) h[1] = button(Keys.UP);     // what "up" may do changes while it is held
+                // a jump held until he meets a wall or swings does not climb or swing higher
+                if ((h[0] == Keys.JUMP || h[0] == PAD_JUMP) && h[1] == Keys.UP && (clinging() || swinging())) h[1] = 0;
+                if (h[1] != 0) want.add(h[1]);
+            }
+            if (letGoSince != 0 && (!clinging() || System.nanoTime() - letGoSince > 500_000_000L)) letGoSince = 0;
+            if (letGoSince != 0) {                               // hands still for a moment, then off
+                for (int b : new int[] {Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT}) want.remove(b);
+                if (wayOff() != 0) want.add(wayOff());
+            }
+        }
+        for (Integer b : new HashSet<>(told)) {
+            if (!want.contains(b)) { told.remove(b); Window.key(b, false); }
+        }
+        for (Integer b : want) {
+            if (told.add(b)) Window.key(b, true);
+        }
+    }
+
+    // ---- the buttons to show in hints ------------------------------------------------------------
+
+    private static void used(String kind) {
+        if (!kind.equals(last)) { last = kind; stamp = null; }
+    }
+
+    /** Keys, buttons or options were changed: pictures and texts that show buttons are made again. */
+    public static void changed() { stamp = null; }
+
+    /** What the hints show: original (the phone's symbols), keyboard, xbox or playstation. */
+    public static String hintKind() {
+        String h = Options.hints;
+        return h.equals("auto") ? last : h;
+    }
+
+    /** The controller that is plugged in ("" = none): xbox or playstation. */
+    public static String controller() { return Pads.connected(); }
+
+    /** Changes whenever the buttons to show change. */
+    public static String hintStamp() {
+        String s = stamp;
+        if (s == null) {
+            String kind = hintKind();
+            StringBuilder b = new StringBuilder(kind);
+            if (!kind.equals("original")) {
+                for (String a : new String[] {"jump", "action", "select", "back", "up", "down", "left", "right"}) b.append('|').append(label(a));
+            }
+            stamp = s = b.toString();
+        }
+        return s;
+    }
+
+    /** The name of the button for an action, as written in the game's texts: S, ENTER, A, CROSS ... */
+    public static String label(String action) {
+        String kind = hintKind();
+        if (kind.equals("xbox") || kind.equals("playstation")) {
+            switch (action) {
+                case "jump": return padName(kind, Options.pad.get("jump"));
+                case "action": return padName(kind, Options.pad.get("punch"));
+                case "select": return padName(kind, Options.pad.get("skip"));
+                case "back": return padName(kind, Options.pad.get("pause"));
+                case "menu back": return padName(kind, Options.pad.get("back"));
+                default: return action.toUpperCase();              // the directions: stick or D-pad
+            }
+        }
+        return action.equals("menu back") ? Keys.name("back") : Keys.name(action);
+    }
+
+    /** A controller button's name by its place (A B X Y LB ...) as the controller itself calls it. */
+    public static String padName(String kind, String button) {
+        if (button == null) return "";
+        if (!kind.equals("playstation")) return button;
+        switch (button) {
+            case "A": return "CROSS";
+            case "B": return "CIRCLE";
+            case "X": return "SQUARE";
+            case "Y": return "TRIANGLE";
+            case "LB": return "L1";
+            case "RB": return "R1";
+            case "LT": return "L2";
+            case "RT": return "R2";
+            case "BACK": return "SHARE";
+            case "START": return "OPTIONS";
+            case "LS": return "L3";
+            case "RS": return "R3";
+            default: return button;
+        }
+    }
+
+    /** The controller shakes for a moment (the game asks for it when you are hit). */
+    public static void rumble(int ms) {
+        if (Options.rumble && !last.equals("keyboard")) Pads.rumble(ms);
+    }
+}

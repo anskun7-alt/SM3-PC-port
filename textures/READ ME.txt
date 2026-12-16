@@ -1,0 +1,14 @@
+ENHANCED GRAPHICS: your own pictures go in this folder
+======================================================
+
+This folder comes empty. Pictures you put here are shown instead of the game's own
+pictures of the same name, when Settings > Display > Graphics is set to Enhanced.
+
+RULES FOR A PICTURE
+  - PNG, with the game's own file name.
+  - The same shape as the original: 2, 3 or 4 times as wide and as high.
+  - Everything stays in its place: the game cuts each sheet into pieces by position.
+  - See-through parts stay see-through.
+
+A picture that is not here is simply shown as the original.
+A picture that cannot be used is listed in "problems.txt" here, with the reason.

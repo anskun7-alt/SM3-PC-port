@@ -104,6 +104,7 @@ public final class Input {
                 held.put(id, new int[] {meaning, meaning == 0 ? 0 : button(meaning)});
                 if (meaning == FINISH) { finishAsked = true; later = 0; }
                 if (meaning == HANDS) punchAsked = true;
+                if (meaning == Keys.JUMP || meaning == PAD_JUMP || meaning == BOTH) jumpAsked = System.nanoTime();
                 if (meaning == WEB) { webAsked = true; later = 0; }
                 if ((meaning == Keys.JUMP || meaning == PAD_JUMP) && clinging()) letGoSince = System.nanoTime();
             }
@@ -173,6 +174,12 @@ public final class Input {
     }
 
     private static boolean webAsked, punchAsked, finishAsked;
+
+    private static long jumpAsked;
+    /** Was jump pressed just now? (Told once; the game hears of it too.) */
+    static boolean jumpPressed() {
+        synchronized (lock) { boolean now = jumpAsked != 0 && System.nanoTime() - jumpAsked < 160_000_000L; jumpAsked = 0; return now; }
+    }
 
     /** Was the takedown button pressed since the last picture? (Told once.) */
     static boolean finishPressed() {

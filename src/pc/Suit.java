@@ -24,7 +24,22 @@ final class Suit {
     private static boolean toBlack;
     private static final List<Goo> goo = new ArrayList<>();
 
-    static void afresh() { time = -1; asked = false; }
+    /** The level in which the story gives it to him: he begins it in red, and it comes to him. Once, not again after every defeat. */
+    private static final int COMES = 4;
+    private static boolean came, waits;
+
+    static void afresh() {
+        time = -1;
+        asked = false;
+        waits = false;
+        if (came || !Options.moves || Game.num("ak", 0) != COMES || !Moves.black()) return;
+        try {
+            int doing = Game.num("aX", 0);
+            change(false);
+            Game.run("l", doing);
+            waits = true;
+        } catch (ReflectiveOperationException | RuntimeException e) { Home.log("the suit did not come to him", e); }
+    }
     static void ask() { asked = true; }
     static boolean busy() { return time >= 0; }
     /** Has he finished the story? The last level is open, and there is a score in it. */
@@ -42,9 +57,11 @@ final class Suit {
         asked = false;
         try {
             if (time >= 0) { go(ms); return; }
-            if (!now || !Game.playing() || Game.num("U", 0) != 0 || Game.flag("aP", false)) return;
-            if (!earned()) { Suit.note("Finish the story to change suits"); return; }
+            if (!now && !waits || !Game.playing() || Game.num("U", 0) != 0 || Game.flag("aP", false)) return;
+            if (!waits && !earned()) { Suit.note("Finish the story to change suits"); return; }
             if (Moves.busy() || !Venom.stands()) return;
+            if (waits) came = true;
+            waits = false;
             toBlack = !Moves.black();
             x = Game.num("bb", 0);
             y = Game.num("bc", 0);
@@ -217,10 +234,12 @@ final class Suit {
         v[Puppet.HAND_X] += 2 * shakes * Math.sin(now / 17.0);
         v[Puppet.HAND2_X] += 2 * shakes * Math.sin(now / 19.0);
         if (toBlack) puddle(g, mx - side * 74 * (1 - part(0, 360, now)), feet, 17 * (1 - part(420, 1250, now)), now, side);
+        if (toBlack) dots(g, mx, feet, now, true);
         BufferedImage b = g.render(WIDE, HIGH, on -> Puppet.draw(on, v, WIDE / 2.0, FEET, side, 229, 116, true, true));
         paint(b, now);
         g.hang(b, mx, feet - FEET, WIDE, HIGH, 0);
         if (toBlack) {
+            dots(g, mx, feet, now, false);
             for (Goo t : goo) {                                                            // they feel their way in the air, and lie down on him again
                 double p = (now - t.wait) / 430.0;
                 if (p <= 0 || p >= 1) continue;
@@ -259,6 +278,24 @@ final class Suit {
             }
         }
         if (now > 1400) puddle(g, mx + side * (38 + 80 * gone), feet, 20 * part(1400, 1500, now) * (1 - part(1800, TORN - 30, now)), now, side);
+    }
+
+    /** Drops of it, large and small, that jump out of the ground, go round him and land on him, the higher the later. */
+    private static void dots(Graphics g, double mx, double feet, int now, boolean behind) {
+        for (int i = 0; i < 46; i++) {
+            if (i % 3 == 0 != behind) continue;
+            double h = hash(i, 3), k = hash(i, 9), high = 4 + 50 * (i / 46.0), from = 180 + 17 * i + 160 * h, lasts = 330 + 240 * k, p = (now - from) / lasts;
+            if (p <= 0 || p >= 1) continue;
+            int way = i % 2 == 0 ? 1 : -1;
+            for (int t = 0; t < 4; t++) {                                                      // each with its tail
+                double q = p - t * .035;
+                if (q <= 0) break;
+                double out = (18 + 34 * h) * way * (1 - q) * Math.cos(q * 2.6 * (k > .5 ? 1 : -.4)) + (3 * h - 1.5) * q * 2, up = high * q + (14 + 22 * k) * Math.sin(Math.PI * q) * (1 - q * .4), r = (.6 + 1.5 * h) * (1 - t * .24), dx = mx + out, dy = feet - up;
+                if (t == 0 && r > 1.4) { g.setColor(Goo.RIM); g.fillRect((int) (dx - r), (int) (dy - r - 1), (int) (2 * r), (int) (2 * r + 2)); g.fillRect((int) (dx - r - 1), (int) (dy - r), (int) (2 * r + 2), (int) (2 * r)); }
+                box(g, Goo.DARK, dx - r, dy - r, 2 * r);
+                if (t == 0 && r > 1.5) box(g, Goo.SHINE, mx + out - r * .4, feet - up - r * .6, 1);
+            }
+        }
     }
 
     private static void box(Graphics g, int colour, double atX, double atY, double size) { g.setColor(colour); g.fillRect((int) atX, (int) atY, Math.max(1, (int) Math.round(size)), Math.max(1, (int) Math.round(size))); }

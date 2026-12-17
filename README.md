@@ -60,7 +60,7 @@ moves can be done now, with the buttons.
 
 | | |
 |---|---|
-| Combos | Spider sting, flip kick, web volley, web whip, maximum spider; they work with nobody near too |
+| Combos | Spider sting, flip kick, maximum spider, swing a webbed enemy or a thing around; they work with nobody near too |
 | Send it back | The spider-sense warns of rockets and bombs; D webs them and returns them to the sender. On a wall or a ceiling he leaps clear |
 | Both suits | Suplex (E), leg sweep (Down + E), throw a bench or crate (E beside it), ground slam (in the air, Down + D), web strike (towards him + E), web a big man's feet (Down + D), let yourself down from a ceiling (Down + D) |
 | Red suit: ties them up | Web yank, two at once, the spider-sense counter, over his back, web blast (full WEB bar, Up + E), web up, web to the wall, hang from a street lamp |
@@ -139,7 +139,7 @@ Each version has its own branch: `web-1`, then `web-2`, and so on.
 | `web-3` | 1.4, a red and a black set of moves, new health strip |
 | `web-4` | 1.5, hands, webs and takedowns on their own buttons, combos, rockets, venom moves |
 | `web-5` | 1.6, suplex, web blast, leg sweep, throwing benches and crates, boss fights with new moves, gang leaders, alarms, a price for strong moves |
-| `web-6` | 1.7, red suit moves from the films, suit change with Q, perch, web on the feet, a moving Goblin and a one-minute bomb, defeated enemies stay |
+| `web-6` | 1.7, red suit moves from the films, new web strike and flips, spin aside in the air, suit change with Q, perch, web on the feet, a Goblin who flies and fights with his hands, a one-minute bomb, defeated enemies stay |
 
 ## Building
 

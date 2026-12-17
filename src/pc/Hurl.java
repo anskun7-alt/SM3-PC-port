@@ -36,6 +36,10 @@ final class Hurl {
     private static short[] shorts(String n) throws ReflectiveOperationException { return (short[]) Moves.in(n, short[].class).get(null); }
     private static byte[] bytes(String n) throws ReflectiveOperationException { return (byte[]) Moves.in(n, byte[].class).get(null); }
 
+    private static boolean asked;
+    /** At the end of a row of blows: the one beside him, at once. */
+    static void now() { asked = true; }
+
     /** Is there something he would pick up from where he stands? (The takedown button is for that then.) */
     static boolean beside() throws ReflectiveOperationException {
         int px = Game.num("bb", 0), py = Game.num("bc", 0);
@@ -50,7 +54,9 @@ final class Hurl {
         if (slung) { sling(ms); return; }
         if (round != Moves.round()) { round = Moves.round(); clear(); cover(); }
         if (thing >= 0) { if (flies) fly(ms); else swing(ms); return; }
-        if (!free || Game.num("ak", 0) < 2 || !Input.ownWeb() || !Venom.stands() || Buttons.hits() > 0 || Rods.wants()) return;
+        if (!free || Game.num("ak", 0) < 2 || !Input.ownWeb() || !Venom.stands() && !asked || Buttons.hits() > 0 && !asked || Rods.wants()) { asked = false; return; }
+        boolean now = asked;
+        asked = false;
         int px = Game.num("bb", 0), py = Game.num("bc", 0), best = nearest(px, py);
         lid = null;
         int least = best < 0 ? 46 : Math.abs(shorts("M")[best] - px);
@@ -59,7 +65,7 @@ final class Hurl {
         int way = Moves.way() != 0 ? Moves.way() : target(px, py);
         boolean someone = way != 0 && target(px, py) != 0;
         if (way == 0) way = Game.flag("U", false) ? 1 : -1;                                    // nobody there: he may throw it all the same, but is not told to
-        if (!Buttons.finisher || Input.upHeld() || Moves.downHeld()) { if (someone) Prompts.offer("Throw the " + (lid != null ? "manhole cover" : name(bytes("q")[best])), Prompts.FINISH); return; }
+        if (!now && (!Buttons.finisher || Input.upHeld() || Moves.downHeld())) { if (someone) Prompts.offer("Throw the " + (lid != null ? "manhole cover" : name(bytes("q")[best])), Prompts.FINISH); return; }
         Buttons.used();
         short[] tx = shorts("M"), ty = shorts("N");
         thing = best;

@@ -199,7 +199,7 @@ final class Chiefs {
     }
 
     private static void strike(int hard) throws ReflectiveOperationException {
-        if (Game.ask("h", false) || Game.ask("j", false)) return;
+        if (Moves.safe() || Game.ask("j", false)) return;
         Air.mark(Game.num("bb", 0), Game.num("bc", 0) - 34);
         Game.run("g", 9);
         Moves.reel(hard);

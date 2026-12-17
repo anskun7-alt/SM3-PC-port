@@ -95,7 +95,7 @@ final class Rockets {
                 return;
             }
         } else if (!r.lost && r.x > Game.num("be", 0) - 3 && r.x < Game.num("be", 0) + Game.num("bg", 0) + 3 && r.y > Game.num("bf", 0) - 2 && r.y < Game.num("bf", 0) + Game.num("bh", 0) + 2
-                && !Game.ask("h", false) && !Game.ask("j", false)) {
+                && !Moves.safe() && !Game.ask("j", false)) {
             blast(r);
             Moves.hurt();
             return;

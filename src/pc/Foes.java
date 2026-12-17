@@ -82,7 +82,7 @@ final class Foes {
         int ahead = x + way * (int) Math.round(SPEED * Math.min(1, .5 + time / 350.0) * ms / 1000), px = Game.num("bb", 0), py = Game.num("bc", 0);
         Art.still(bull, 20 + time / 42 % 10);
         if (time % 70 < ms) stone(x - way * 12, -way * 70);
-        if (!hit && Math.abs(px - ahead) < 25 && py > floor - 44 && py < floor + 30 && slid < 0 && !Game.ask("h", false)) {
+        if (!hit && Math.abs(px - ahead) < 25 && py > floor - 44 && py < floor + 30 && slid < 0 && !Moves.safe()) {
             hit = true;
             Air.mark(px, py - 34);
             Game.run("g", 9);

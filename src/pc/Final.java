@@ -233,7 +233,7 @@ final class Final {
             int px = Game.num("bb", 0), py = Game.num("bc", 0), state = Game.num("aX", 0);
             time += ms;
             flash = Math.max(0, flash - ms);
-            boolean safe = Game.ask("h", false) || Symbiote.lies(), close = Math.abs(px - x) < 62 && Math.abs(py - floor) < 50;
+            boolean safe = Moves.safe() || Symbiote.lies(), close = Math.abs(px - x) < 62 && Math.abs(py - floor) < 50;
             if (flash <= 0 && close && (act == STANDS || act == LIES || act == WINDS) && (free && (Buttons.hands() || Buttons.takedown()) || state == 15 || state == 20 || state == 58)) hurt();
             if (sand) { sand(ms, px, py, safe); return; }
             int picture = 38 + time / 90 % 4;

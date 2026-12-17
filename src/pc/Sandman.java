@@ -15,9 +15,9 @@ import javax.microedition.lcdui.Graphics;
  */
 final class Sandman implements Bosses.Boss {
     private static final int PIPE = 0, PUMP = 1, BOTTLE = 2, WHOLE = 0, RUNS = 1, EMPTY = 2;
-    private static final int REACH = 250, RUN = 4200, REFILL = 15000;
+    private static final int REACH = 250, RUN = 5200, REFILL = 15000;
 
-    private static final class Water { int kind, x, y, state, time; double fx, fy; Water(int kind, int x, int y) { this.kind = kind; this.x = x; this.y = y; } }
+    private static final class Water { int kind, x, y, state, time, floor; double fx, fy; Water(int kind, int x, int y) { this.kind = kind; this.x = x; this.y = y; } }
     private static final class Grain { double x, y, vx, vy; int age, life, size, colour; boolean water; }
     private static final class Shot { double x, y, vx, vy; int age; }
     private static final class Twin { int clock, time, act, way; double x; int y; boolean hit; }
@@ -145,7 +145,7 @@ final class Sandman implements Bosses.Boss {
         int px = Game.num("bb", 0), py = Game.num("bc", 0);
         Water w = near(px, py, REACH);
         if (w == null) return;
-        Prompts.offer(w.kind == BOTTLE ? "Throw the extinguisher" : w.kind == PUMP ? "Break the pump" : "Tear the pipe open", Prompts.UP, Moves.webButton());
+        Prompts.offer(w.kind == BOTTLE ? "Throw the extinguisher" : (w.kind == PUMP ? "Break the pump" : "Tear the pipe open") + (Math.abs(Bosses.x() - w.x) < 34 && Bosses.y() > w.y - 30 && Bosses.y() < w.y + 200 ? ": he stands there!" : ""), Prompts.UP, Moves.webButton());
         if (!Buttons.web || !Input.upHeld()) return;
         Buttons.used();
         pull = w;
@@ -187,15 +187,24 @@ final class Sandman implements Bosses.Boss {
                 continue;
             }
             if (w.time > RUN) { w.state = EMPTY; w.time = 0; continue; }
-            double dx = bx - w.x, dy = by - w.y, far = Math.hypot(dx, dy);
-            boolean reaches = far < 300 && Moves.line(w.x, w.y + (w.kind == PUMP ? 0 : 30), bx, by + 34);
-            for (int n = 0; n < Math.max(2, ms / 4); n++) {                                // a jet at him if he is near, otherwise just out of the pipe
-                double t = Math.max(.25, far / 420), spread = 34;
-                double vx = reaches ? dx / t : (n % 2 == 0 ? 70 : -70), vy = reaches ? dy / t - 260 * t : w.kind == PUMP ? -190 : 20;
-                grain(w.x, w.y - (w.kind == PUMP ? 24 : 0), vx + (Bosses.random.nextDouble() - .5) * spread, vy + (Bosses.random.nextDouble() - .5) * spread, true, 900);
+            // water only falls: out of a pipe straight down to the floor, out of a pump up a little and down around it. Who stands in it gets wet
+            boolean pump = w.kind == PUMP;
+            int ground = Bodies.floor(w.x, w.y + (pump ? -20 : 8));
+            if (ground < 0) ground = w.y + (pump ? 0 : 200);
+            w.floor = ground;
+            for (int n = 0; n < Math.max(2, ms / 5); n++)
+                if (pump) grain(w.x, w.y - 24, (Bosses.random.nextDouble() - .5) * 150, -250 - Bosses.random.nextInt(70), true, 899);
+                else grain(w.x + Bosses.random.nextInt(13) - 6, w.y + 6, (Bosses.random.nextDouble() - .5) * 22, 60 + Bosses.random.nextInt(50), true, 899);
+            boolean down = pump || w.time > Math.sqrt(Math.max(1, ground - w.y) / 260.0) * 1000;
+            if (down && !pump) for (int n = 0; n < Math.max(1, ms / 16); n++)                // where it meets the floor
+                grain(w.x + Bosses.random.nextInt(25) - 12, ground - 3, (Bosses.random.nextDouble() - .5) * 190, -50 - Bosses.random.nextInt(80), true, 300);
+            int feet = Bosses.y();
+            boolean under = Math.abs(bx - w.x) < (pump ? 40 : 30) && feet > w.y - (pump ? 24 : 0) && feet - 70 < ground;
+            if (down && under) {
+                soaks(dry);
+                for (int n = 0; n < Math.max(1, ms / 16); n++) grain(bx + Bosses.random.nextInt(33) - 16, feet - 58 + Bosses.random.nextInt(10), (Bosses.random.nextDouble() - .5) * 160, -60 - Bosses.random.nextInt(50), true, 320);
             }
-            if (reaches && w.time > far * 2.4) soaks(dry);
-            if (swamp == HOLDS && Math.hypot(w.x - px, w.y - py) < 260) deep -= ms / 900.0;
+            if (down && swamp == HOLDS && Math.abs(w.x - px) < 46) deep -= ms / 900.0;
         }
     }
 
@@ -250,7 +259,7 @@ final class Sandman implements Bosses.Boss {
             s.x += s.vx * ms / 1000;
             s.y += s.vy * ms / 1000;
             if (Bosses.random.nextInt(40) < ms) grain(s.x, s.y, -s.vx * .15, 0, false, 260);
-            boolean hits = Math.abs(s.x - px) < 19 && Math.abs(s.y - py) < 26 && !Game.ask("h", false) && !busy();
+            boolean hits = Math.abs(s.x - px) < 19 && Math.abs(s.y - py) < 26 && !Moves.safe() && !busy();
             if (!hits && s.age < 2200 && !Moves.solid((int) s.x, (int) s.y)) continue;
             shots.remove(s);
             burst(s.x, s.y, 10, false);
@@ -301,7 +310,7 @@ final class Sandman implements Bosses.Boss {
             }
             if (t.act == WINDS && t.time > 480) { t.act = STRIKES; t.time = 0; }
             if (t.act == STRIKES) {
-                if (!t.hit && t.time > 80 && t.way * dx > -10 && Math.abs(dx) < 66 && Math.abs(py - t.y) < 30 && !Game.ask("h", false) && !busy()) {
+                if (!t.hit && t.time > 80 && t.way * dx > -10 && Math.abs(dx) < 66 && Math.abs(py - t.y) < 30 && !Moves.safe() && !busy()) {
                     t.hit = true;
                     Game.run("g", 9);
                     Moves.reel(55);

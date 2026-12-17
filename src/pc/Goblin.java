@@ -33,7 +33,106 @@ final class Goblin implements Bosses.Boss {
     private boolean ramHit, webSeen;
     private int dive = -1, throwsLeft, throwIn, lastAttack = -1, chargeIn = 5000;           // the glider as a ram through the air; his own bombs on the way
     private double diveX, diveY, diveGoX, diveGoY;
-    private static final int HOWLS = 560, AIMS = 380;
+    private static final int HOWLS = 520, AIMS = 400, SWOOPS = 820, READY = 460, WEBBED = 1500;
+    private double toDiveX, toDiveY, endDiveX, lean;                                       // where his swoop goes through, and where it ends; how he lies in the air
+    private boolean turned;                                                                // he has come back once with the glider
+    private int stops = -1;                                                                // he brakes after it
+
+    // ---- his hands: blows one after the other, out of the game's own pictures of him: picture, how long, 1 = it hits, 2 = and knocks him down
+    private static final int[][] ROWS = {
+            {8, 400, 0, 9, 60, 1, 10, 110, 0, 19, 70, 0, 54, 110, 0, 57, 50, 1, 58, 120, 0, 61, 60, 0, 62, 230, 0, 64, 60, 2, 65, 260, 0},                 // claws, a kick, and low around into a kick
+            {53, 380, 0, 56, 50, 0, 57, 50, 1, 58, 110, 0, 8, 150, 0, 9, 60, 1, 10, 110, 0, 55, 150, 0, 59, 50, 2, 60, 240, 0},                            // a kick, claws, a kick to the head
+            {61, 390, 0, 9, 60, 1, 10, 80, 0, 8, 130, 0, 9, 50, 1, 10, 80, 0, 54, 110, 0, 57, 50, 1, 58, 90, 0, 62, 210, 0, 59, 60, 2, 60, 260, 0}};      // only when he is losing
+    private int fights = -1, fightRow, fightAt, fightStep, fightIn = 3000, slash, slashUp;
+    private boolean landed, posed, flown;
+    private boolean leads;
+    private int fightX, fightY;
+    private int comes;                                                                     // so long he tries to get beside him on the glider, to use his hands
+
+    /** The game shows him again as he is. */
+    private void shows() throws ReflectiveOperationException { if (posed) { posed = false; int mood = Bosses.moods()[0]; if (mood != 5 && mood != 4) Game.run("m", Moves.doing(0)); } }
+    private boolean swooping() throws ReflectiveOperationException { return dive >= HOWLS && Bosses.moods()[0] == 2; }
+
+    /** Close to him and on the same roof: not only fire and bombs. The first one is slow enough to get away from, or to hit him first. */
+    private boolean fights(int ms, int mood, int px, int py, int x, int y, boolean free) throws ReflectiveOperationException {
+        slash = Math.max(0, slash - ms);
+        boolean there = comes > 0 && mood == 2 && Math.abs(px - x) < 46 && Math.abs(py - y) < 12, stands = mood == 1 || mood == 3 || there || flown && mood == 2 && tangled <= 0;
+        if (fights < 0) {
+            fightIn -= ms;
+            if (comes > 0 && ((comes -= ms) <= 0 || mood != 2)) comes = 0;
+            if (there) fightIn = 0;
+            if (!stands || !free || fightIn > 0 || grace > 0 || open > 0 || grabs >= 0 || slips >= 0 || rams >= 0 || stops >= 0 || flame.on() || Math.abs(px - x) > 70 || Math.abs(py - y) > 16 || Symbiote.lies()) return false;
+            boolean hurt = Bosses.part(100) < 50;
+            int was = fightRow;
+            do fightRow = Bosses.random.nextInt(hurt ? 3 : 2); while (hurt && fightRow == was);
+            fightIn = (hurt ? 3400 : 4600) + Bosses.random.nextInt(2600);
+            fights = fightStep = fightAt = 0;
+            landed = false;
+            flown = mood == 2;
+            fightX = x;
+            fightY = py;
+            comes = 0;
+            aims = -1; more = 0; throwsLeft = 0;
+            posed = true;
+            Game.run("g", 8);
+        }
+        if (!stands) { fights = -1; posed = false; if (mood == 2) Game.run("m", Moves.doing(0)); return false; }      // hit first, or webbed
+        int[] row = ROWS[fightRow];
+        if (flown) { y = fightY; if (Math.abs(x - fightX) < 30) x = fightX; put(x, y); }      // the glider stays where it is, whatever the game does with it
+        int way = px >= x ? 1 : -1;
+        Moves.waits(0, 500);
+        fights += ms;
+        fightAt += ms;
+        boolean winds = row[fightStep + 2] == 0 && fightStep + 5 < row.length && row[fightStep + 5] > 0;
+        if (winds) {                                                                       // he steps after him while he draws back
+            facing(way);
+            int to = x + (Math.abs(px - x) > 36 ? way : 0) * Math.max(1, ms * 13 / 100);
+            if (fightStep > 0 && room(to, y) && (flown || Moves.ground(to, y))) put(to);
+        }
+        fightX = Bosses.x();
+        if (flown) { Game.setNum("aC", fightX); Game.setNum("aD", y + 60); }
+        while (fightStep >= 0 && fightAt >= row[fightStep + 1]) {
+            fightAt -= row[fightStep + 1];
+            fightStep += 3;
+            if (fightStep >= row.length) { ends(); return true; }
+            if (row[fightStep + 2] > 0 && blow(row[fightStep + 2] == 2, px, py, Bosses.x(), y)) return true;
+        }
+        return true;
+    }
+
+    private void ends() throws ReflectiveOperationException {
+        fights = -1;
+        shows();
+        if (!landed) {                                                                     // all of it into the air: now it is Spider-Man's turn
+            open = 1000;
+            if (flown) { stuck = 900; diveX = Bosses.x(); diveY = Bosses.y(); }
+        }
+        grace = Math.max(grace, 1300);
+    }
+
+    private boolean blow(boolean last, int px, int py, int x, int y) throws ReflectiveOperationException {
+        int side = Moves.looksRight(0) ? 1 : -1, far = (px - x) * side, doing = Game.num("aX", 0);
+        Game.run("g", 7);
+        if (picture() == 9) slash = 130;
+        slashUp = last ? 1 : 0;
+        if (far < -14 || far > 60 || Math.abs(py - y) > 30 || Flips.dodges() || doing >= 45 && doing <= 49 || doing == 40 && last && fightRow > 0) return false;       // (who crouches: the kick goes over him)
+        landed = true;
+        Game.run("g", 9);
+        Game.run("x", last ? 260 : 110);
+        Air.mark(px - side * 6, py - 34);
+        if (last) { grace = 2200; Moves.knock(58, x); return false; }
+        Moves.reel(27);
+        return false;
+    }
+
+    /** The picture of him now, when it is not the game's own (-1 = the game's). */
+    private int picture() throws ReflectiveOperationException {
+        if (fights >= 0) return ROWS[fightRow][Math.min(fightStep, ROWS[fightRow].length - 3)];
+        if (stops >= 0) return stops < 90 ? 28 : 29;
+        if (rams >= 0) return rams < READY ? rams < 160 ? 28 : 29 : 38 + rams / 70 % 4;
+        if (swooping()) return 38 + dive / 70 % 4;
+        return -1;
+    }
     private int hover, seen, homeX, homeY, sideUp = 1, turnsIn, tangled, tiedX, tiedY, grace, waits = 6000;                            // in the air near him; in Spider-Man's web; a while without tricks
     private int holds = -1, sort, heldX, heldY, height, breaks;                             // he has him: 1 = blows on the glider, 2 = his suplex thrown back at him
     private static final int SPARE = 909, LIFT = 450, OVER = 420, DIVE = 190;
@@ -43,17 +142,19 @@ final class Goblin implements Bosses.Boss {
         early = 0;
         hover = seen = tangled = 0; holds = -1; grace = 2000;
         dive = -1; throwsLeft = 0; lastAttack = -1; chargeIn = 5000;
+        fights = stops = -1; fightIn = 2500; comes = 0; flown = leads = false; slash = 0; posed = turned = false;
         slips = rams = pulls = -1; slipIn = 2500; strafeIn = 900; row = 0; lastDoing = 0; webSeen = false;
         this.level = level;
         bats.clear();
         flame.stop();
         fireIn = 4500; open = 0; batIn = 7000; more = 0; aims = -1; close = 0; calm = 0; grabs = -1; bomb = -1; blasts = 0;
         begun = false;
+        Screams.ready();
     }
 
     @Override public boolean busy() { return pulls >= 0 || holds >= 0 || lasso != null; }
     @Override public boolean warns() {
-        if (rams >= 0 || dive >= 0 || grabs >= 0 || aims >= 0 || flame.warns()) return true;
+        if (rams >= 0 || dive >= 0 || grabs >= 0 || aims >= 0 || fights >= 0 && fights < 420 || flame.warns()) return true;
         for (Bat b : bats) if (!b.mine && Math.hypot(b.x - Game.num("bb", 0), b.y - Game.num("bc", 0)) < 110) return true;
         return false;
     }
@@ -84,7 +185,10 @@ final class Goblin implements Bosses.Boss {
         boolean flies = mood == 2 && Moves.doing(0) == 10;
         if (tangled > 0) {
             tangled -= ms;
-            if (mood != 2 || tangled <= 0) { tangled = 0; if (mood == 2) Bosses.say("ENOUGH!"); }
+            if (mood != 2 || tangled <= 0) {                                                // cut to pieces with the blades of his arms
+                tangled = 0;
+                if (mood == 2) { torn = 320; Game.run("g", 9); Game.run("x", 120); Bosses.say("ENOUGH!"); grace = 900; }
+            }
             else {
                 int shake = tangled < 700 ? tangled / 45 % 2 * 3 : tangled / 220 % 2;
                 put(tiedX + shake, tiedY + (int) (3 * Math.sin(tangled / 160.0)));
@@ -95,8 +199,8 @@ final class Goblin implements Bosses.Boss {
         }
         if (mood == 2 && Moves.doing(0) == 17) {                                           // a web ball has hit him on the way
             Game.run("m", 10);
-            tangled = 2700;
-            open = 2700;
+            tangled = WEBBED;
+            open = WEBBED + 300;
             tiedX = x;
             tiedY = y;
             if (hover <= 0 && level == 3) { homeX = Game.num("aC", x); homeY = Game.num("aD", y); hover = 1; }
@@ -104,10 +208,19 @@ final class Goblin implements Bosses.Boss {
             flame.stop();
             aims = dive = -1;
             throwsLeft = 0;
-            Bosses.say("MY GLIDER!");
+            Bosses.say("A LITTLE WEB?");
             return;
         }
-        if (level != 3) return;
+        if (level != 3) {                                                                  // on his way he comes down to him, and flies on when it is over
+            if (mood != 2) { if (comes > 0) comes = 0; leads = false; return; }
+            if (fights >= 0) return;
+            if (comes > 0) {
+                if (!leads) { leads = true; homeX = Game.num("aC", x); homeY = Game.num("aD", y); }
+                Game.setNum("aC", px + (x >= px ? 1 : -1) * 38);
+                Game.setNum("aD", py - 1);
+            } else if (leads) { leads = false; Game.setNum("aC", homeX); Game.setNum("aD", homeY); }
+            return;
+        }
         if (mood != 3) waits = 4500 + Bosses.random.nextInt(4000);
         else if ((waits -= ms) < 0 && open <= 0 && slips < 0 && rams < 0 && aims < 0 && !flame.on() && grabs < 0) {      // long enough up on his roof: he comes
             waits = 6000;
@@ -133,12 +246,14 @@ final class Goblin implements Bosses.Boss {
             strafeIn = 1300 + Bosses.random.nextInt(900);
         }
         if (hover <= 0) { if (seen == 2) { seen = 1; Game.setNum("aC", homeX); Game.setNum("aD", homeY); } return; }
-        boolean strikes = dive >= 0 || aims >= 0 || flame.on() || throwsLeft > 0;
+        if (fights >= 0) return;
+        boolean strikes = dive >= 0 || aims >= 0 || flame.on() || throwsLeft > 0 || comes > 0;
         if (hover > ms || !strikes) hover -= ms;                                           // he finishes what he has begun
         if (!strikes && (turnsIn -= ms) < 0) { turnsIn = 1700 + Bosses.random.nextInt(1800); sideUp = -sideUp; }
         int tx = Math.max(Game.num("au", 0) + 30, Math.min(Game.num("av", 1 << 20) - 30, px + sideUp * 112)), ty = py - 78 + (int) (10 * Math.sin(hover / 300.0));
         for (int n = 0; n < 5 && !room(tx, ty); n++) ty -= 22;
         ty = Math.max(70, ty);
+        if (comes > 0) { tx = px + (x >= px ? 1 : -1) * 38; ty = py - 1; }
         if (hover <= 0) { tx = homeX; ty = homeY; seen = 2; }
         else if (Math.abs(tx - x) + Math.abs(ty - y) < 6) ty = y + 7;                        // never quite there: then he would land
         Game.setNum("aC", tx);
@@ -153,8 +268,8 @@ final class Goblin implements Bosses.Boss {
         int which;
         do {
             int luck = Bosses.random.nextInt(100);
-            which = luck < 30 ? 0 : luck < 57 ? 1 : luck < 78 ? 2 : 3;
-        } while (which == lastAttack || which == 0 && far > Flame.REACH + 20 || which == 3 && (far > 250 || y > py - 30));
+            which = luck < 25 ? 0 : luck < 46 ? 1 : luck < 63 ? 2 : luck < 80 ? 3 : 4;
+        } while (which == lastAttack || which == 4 && (level == 3 && hover < 1500 || !Venom.stands() || !room(px + (x >= px ? 38 : -38), py - 1)) || which == 0 && far > Flame.REACH + 20 || which == 3 && (far > 250 || y > py - 30));
         lastAttack = which;
         strafeIn = 1500 + Bosses.random.nextInt(1500) - (Bosses.part(100) < 50 ? 300 : 0);
         if (which == 0) {
@@ -168,10 +283,13 @@ final class Goblin implements Bosses.Boss {
             more = Bosses.random.nextInt(3) == 0 ? 1 : 0;
             pincer = more > 0;
             batIn = 6000;
+        } else if (which == 4) {
+            comes = level == 3 ? 2600 : 3600;
+            if (Bosses.random.nextBoolean()) Bosses.say("LET'S DANCE!");
         } else {
             dive = 0;
-            diveX = x;
-            diveY = y;
+            startX = x;
+            startY = y;
             ramHit = false;
             Game.run("g", 8);
             if (Bosses.random.nextBoolean()) Bosses.say("HERE I COME!");
@@ -183,25 +301,33 @@ final class Goblin implements Bosses.Boss {
         int before = dive;
         dive += ms;
         facing(diveGoX == 0 || dive < HOWLS ? px >= x ? 1 : -1 : diveGoX > 0 ? 1 : -1);
-        if (dive < HOWLS) {                                                                // back a little, and the engine howls
+        if (dive < HOWLS) {                                                                // back and up a little, and the engine howls
             if (dive < AIMS || before < AIMS) {
-                double far = Math.max(1, Math.hypot(px - diveX, py - 8 - diveY));
-                diveGoX = (px - diveX) / far;
-                diveGoY = (py - 8 - diveY) / far;
+                toDiveX = px;
+                toDiveY = py - 6;
+                endDiveX = Math.max(Game.num("au", 0) + 34, Math.min(Game.num("av", 1 << 20) - 34, 2 * toDiveX - startX));
+                double far = Math.max(1, Math.hypot(toDiveX - startX, toDiveY - startY));
+                diveGoX = (toDiveX - startX) / far;
+                diveGoY = (toDiveY - startY) / far;
             }
-            double back = 16 * Math.sin(Math.PI / 2 * dive / HOWLS);
-            put((int) (diveX - diveGoX * back), (int) (diveY - diveGoY * back) + dive / 40 % 2);
+            double back = 18 * Math.sin(Math.PI / 2 * dive / HOWLS);
+            put((int) (startX - (diveGoX >= 0 ? 1 : -1) * back), (int) (startY - back * .6) + dive / 40 % 2);
             return;
         }
-        if (before < HOWLS) Game.run("g", 7);
-        double go = ms * .46;
-        diveX += diveGoX * go;
-        diveY += diveGoY * go;
+        if (before < HOWLS) { Game.run("g", 7); diveX = Bosses.x(); diveY = Bosses.y(); startX = diveX; startY = diveY; }
+        double p = Math.min(1, (dive - HOWLS) / (double) SWOOPS), q = p * .55 + p * p * (3 - 2 * p) * .45, wasX = diveX, wasY = diveY;   // down, through where he stood, and up on the other side
+        double cx = 2 * toDiveX - (startX + endDiveX) / 2, cy = 2 * toDiveY - startY;
+        diveX = (1 - q) * (1 - q) * startX + 2 * q * (1 - q) * cx + q * q * endDiveX;
+        diveY = (1 - q) * (1 - q) * startY + 2 * q * (1 - q) * cy + q * q * startY;
+        double went = Math.hypot(diveX - wasX, diveY - wasY);
+        if (went > .5) { diveGoX = (diveX - wasX) / went; diveGoY = (diveY - wasY) / went; }
+        lean += (Math.max(-.75, Math.min(.75, Math.atan2(diveGoY, Math.abs(diveGoX) + .01) * .8)) - lean) * Math.min(1, ms / 70.0);
         int toX = (int) diveX, toY = (int) diveY;
         boolean hits = !ramHit && Math.abs(px - toX) < 30 && toY > py - 62 && toY < py + 22;
-        if (hits && !Game.ask("h", false) && !Symbiote.lies()) {
+        if (hits && !Moves.safe() && !Symbiote.lies()) {
             ramHit = true;
             dive = -1;
+            shows();
             put(toX, toY);
             Game.run("g", 9);
             Game.run("x", 240);
@@ -211,9 +337,10 @@ final class Goblin implements Bosses.Boss {
             Moves.knock(85, toX - (int) (diveGoX * 20));
             return;
         }
-        boolean stops = Moves.solid(toX, toY - 8) || Moves.solid(toX + (diveGoX > 0 ? 24 : -24), toY - 20) || diveGoY > 0 && Moves.ground(toX, toY / 22 * 22) && toY % 22 < 12;
+        boolean stops = Moves.solid(toX, toY - 8) || Moves.solid(toX + (diveGoX > 0 ? 24 : -24), toY - 20);
         if (stops) {                                                                       // into the roof, or a wall
             dive = -1;
+            shows();
             int floor = toY / 22 * 22;
             if (Moves.ground(toX, floor)) { toY = floor; Moves.dust(toX, floor); }
             toX -= (int) (diveGoX * 12);
@@ -228,9 +355,15 @@ final class Goblin implements Bosses.Boss {
             return;
         }
         put(toX, toY);
-        if (dive > HOWLS + 900) dive = -1;
+        if (p < 1) return;
+        dive = -1;                                                                         // he is past him, and up again: for a moment he has no eyes for him
+        open = 1100;
+        sideUp = endDiveX > toDiveX ? 1 : -1;
+        turnsIn = 1800;
+        shows();
     }
-    private int stuck;
+    private int stuck, torn;
+    private double startX, startY;
 
     private static void facing(int way) throws ReflectiveOperationException { ((short[]) Moves.in("r", short[].class).get(null))[0] = (short) (way > 0 ? 0 : 2); }
 
@@ -323,16 +456,45 @@ final class Goblin implements Bosses.Boss {
             if (slips > 260) { slips = -1; rams = 0; ramWay = -slipSide; ramX = Bosses.x(); ramHit = false; Game.run("g", 8); }
             return;
         }
-        if (rams >= 0) {
-            rams += ms;
+        if (stops >= 0) {                                                                  // the glider brakes, and perhaps he turns round with it
+            int before = stops;
+            stops += ms;
             Moves.waits(0, 400);
-            if (mood == 5 || mood == 4) { rams = -1; return; }
-            if (rams < 430) return;                                                        // the engine howls: jump
-            int to = x + ramWay * ms * 43 / 100;
-            if (!room(to, y) || Math.abs(to - ramX) > 210) { rams = -1; return; }
-            put(to);
+            if (mood == 5 || mood == 4) { stops = -1; posed = false; return; }
+            int to = x + ramWay * (int) Math.round(22 * (Math.sqrt(Math.min(1, stops / 260.0)) - Math.sqrt(Math.min(1, before / 260.0))));
+            if (room(to, y)) put(to);
+            if (stops < 260) return;
+            stops = -1;
+            if (!ramHit && !turned && part < 55 && Math.abs(py - y) < 60 && Bosses.random.nextInt(100) < 60) {
+                turned = true;
+                rams = 120;
+                ramWay = px >= x ? 1 : -1;
+                ramX = Bosses.x();
+                Game.run("g", 8);
+                return;
+            }
+            turned = false;
+            if (!ramHit) open = 900;
+            shows();
+            return;
+        }
+        if (rams >= 0) {
+            int before = rams;
+            rams += ms;
+            posed = true;
+            Moves.waits(0, 400);
+            if (mood == 5 || mood == 4) { rams = -1; posed = false; return; }
             facing(ramWay);
-            if (!ramHit && Math.abs(px - to) < 30 && Math.abs(py - y) < 26 && !Game.ask("h", false) && !Symbiote.lies()) { ramHit = true; Game.run("g", 9); Game.run("x", 200); Bosses.say("HA HA HA!"); if (free && Bosses.random.nextInt(100) < 55) { takesHim(1, ramWay, to, y); return; } grace = 2500; Moves.knock(65, to); }
+            if (rams < READY) {                                                            // back a little, low over the glider, and the engine howls: jump
+                int to = ramX - (int) (ramWay * 18 * Math.sin(Math.PI / 2 * rams / READY));
+                if (room(to, y)) put(to);
+                return;
+            }
+            if (before < READY) { Game.run("g", 7); Moves.dust(x - ramWay * 20, y); }
+            int to = x + (int) Math.round(ramWay * ms * Math.min(.82, .3 + (rams - READY) / 420.0));       // faster and faster
+            if (!room(to, y) || Math.abs(to - ramX) > 235) { rams = -1; stops = 0; return; }
+            put(to);
+            if (!ramHit && Math.abs(px - to) < 30 && Math.abs(py - y) < 26 && !Moves.safe() && !Symbiote.lies()) { ramHit = true; Game.run("g", 9); Game.run("x", 200); Bosses.say("HA HA HA!"); if (free && Bosses.random.nextInt(100) < 55) { takesHim(1, ramWay, to, y); return; } grace = 2500; Moves.knock(65, to); }
             return;
         }
         if ((mood == 1 || mood == 3) && free && open <= 0 && Buttons.finisher && Buttons.hits() < 4 && !Input.upHeld() && !Moves.downHeld() && Venom.stands() | Buttons.hits() > 0 && Math.abs(px - x) < 62 && Math.abs(py - y) < 14 && !Hurl.beside()) {
@@ -341,6 +503,7 @@ final class Goblin implements Bosses.Boss {
             takesHim(2, px >= x ? 1 : -1, x, y);
             return;
         }
+        if (fights(ms, mood, px, py, x, y, free)) return;
         if (mood == 2 && slipIn < 0 && tangled <= 0 && Combos.strikes() && Combos.since() > 150) {
             slipIn = 3500;
             int way = x >= px ? 1 : -1;
@@ -357,7 +520,7 @@ final class Goblin implements Bosses.Boss {
             if (Bosses.random.nextBoolean()) Bosses.say("HERE I COME!");
             return;
         }
-        if (free && dive < 0 && bats.isEmpty() && (mood == 2 || mood == 6 || mood == 7) && Game.num("ak", 0) > 2 && Math.hypot(px - x, py - y) < 235 && Math.abs(px - x) > 20 && Moves.line(px, py, x, y) && (Venom.stands() || Moves.air(doing) || doing == 13)) {
+        if (free && dive < 0 && bats.isEmpty() && !(Moves.air(doing) && warns()) && (mood == 2 || mood == 6 || mood == 7) && Game.num("ak", 0) > 2 && fights < 0 && Math.hypot(px - x, py - y) < 235 && Math.hypot(px - x, py - y) > 62 && Math.abs(px - x) > 20 && Moves.line(px, py, x, y) && (Venom.stands() || Moves.air(doing) || doing == 13)) {
             Prompts.offer("Web strike", Prompts.FINISH);
             if (Buttons.finisher) { Combos.strikesUp(); return; }
         }
@@ -433,7 +596,9 @@ final class Goblin implements Bosses.Boss {
         if (Ruin.on()) return;
         hovers(ms, mood, px, py, x, y);
         tricks(ms, mood, px, py, x, y, free);
+        torn = Math.max(0, torn - ms);
         if (pulls >= 0 || holds >= 0) return;
+        if (fights < 0 && rams < 0 && stops < 0 && dive < 0) shows();
         x = Bosses.x();
         for (int i = 0; i < bats.size(); i++) fly(bats.get(i), ms);
         bats.removeIf(b -> b.gone);
@@ -446,7 +611,7 @@ final class Goblin implements Bosses.Boss {
             if (stuck > 0) put((int) diveX, (int) diveY - (stuck / 90 % 2));
         }
         if (dive >= 0) {
-            if (mood != 2 || tangled > 0) dive = -1;
+            if (mood != 2 || tangled > 0) { dive = -1; shows(); }
             else { open = Math.max(0, open - ms); dives(ms, px, py, x, Bosses.y(), free); return; }
         }
         if (throwsLeft > 0) {
@@ -461,14 +626,14 @@ final class Goblin implements Bosses.Boss {
         if (mood == 2 && level == 3 && tangled <= 0 && (hover > 0 || flame.on())) facing(way);
         if (flame.on() && flame.wild()) {
             if (mood == 4 || mood == 5) flame.stop();
-            else flame.step(ms, x + (Moves.looksRight(0) ? 22 : -22), y - 4, px, py, Game.ask("h", false) || Symbiote.lies());
-        } else if (flies && tangled <= 0 && stuck <= 0 && throwsLeft <= 0 && grace <= 0 && aims < 0 && bats.isEmpty() && (strafeIn -= ms) < 0) {      // on the way, when it pleases him
+            else flame.step(ms, x + (Moves.looksRight(0) ? 22 : -22), y - 4, px, py, Moves.safe() || Symbiote.lies());
+        } else if (flies && tangled <= 0 && stuck <= 0 && throwsLeft <= 0 && grace <= 0 && aims < 0 && comes <= 0 && fights < 0 && bats.isEmpty() && (strafeIn -= ms) < 0) {      // on the way, when it pleases him
             attacks(px, py, x, y);
         } else if (flame.on()) {
             if (!ready || slips >= 0 || rams >= 0) flame.stop();                            // hit, or he flies off: it goes out
             else {
                 Moves.waits(0, 300);
-                flame.step(ms, x + way * 25, y - 5, px, py, Game.ask("h", false) || Symbiote.lies());
+                flame.step(ms, x + way * 25, y - 5, px, py, Moves.safe() || Symbiote.lies());
             }
         } else if ((fireIn -= ms) < 0 && ready && aims < 0 && slips < 0 && rams < 0 && bats.isEmpty() && grabs < 0 && open <= 0 && free && !Symbiote.lies() && Flame.fits(x, y, px, py) && Moves.line(px, py, x, y)) {
             fireIn = 6500 + Bosses.random.nextInt(3000) - (Bosses.part(100) < 50 ? 2000 : 0);
@@ -484,7 +649,7 @@ final class Goblin implements Bosses.Boss {
             }
         }
         open = Math.max(0, open - ms);
-        if (flame.on() || slips >= 0 || rams >= 0) return;
+        if (flame.on() || slips >= 0 || rams >= 0 || stops >= 0 || fights >= 0) return;
         if (aims >= 0) {
             aims += ms;
             if (mood == 5) { aims = -1; more = 0; }                                         // hit before he could throw
@@ -560,10 +725,9 @@ final class Goblin implements Bosses.Boss {
             return;
         }
         if (hangs && b.y < py - 8 && Math.abs(b.x - px) < 26 && b.y > py - 130) {            // through the web
-            Moves.noWeb();
             Game.run("g", 9);
             spark((int) b.x, (int) b.y);
-            Game.run("l", 10);
+            Flips.cut();
             return;
         }
         int doing = Game.num("aX", 0);
@@ -575,7 +739,7 @@ final class Goblin implements Bosses.Boss {
             b.gone = true;
             return;
         }
-        if (far < 24 && !Game.ask("h", false) && (!Bosses.busy() || lasso != null)) {
+        if (far < 24 && !Moves.safe() && (!Bosses.busy() || lasso != null)) {
             if (lasso != null) { lasso.gone = true; lasso = null; }                          // the second one: he had both hands full
             Game.run("g", 9);
             Moves.reel(70);
@@ -671,6 +835,18 @@ final class Goblin implements Bosses.Boss {
     @Override public void under(Graphics g, int left, int top) {
         try {
             if (holds >= 0 && sort == 2) { Art.hide(Moves.bossClock()); return; }           // he turns over: drawn by hand
+            int own = picture();
+            if (own >= 0) {                                                                // his blows and his dash: the game's pictures, but in an order of their own
+                int x = Bosses.x() - left, y = Bosses.y() - top, side = Moves.looksRight(0) ? 1 : -1;
+                Art.hide(Moves.bossClock());
+                posed = true;
+                if (fights >= 0) { Game.drawThing(g, "m", CLOCK, x, y); Sprite.stands(g, Sprite.GOBLIN, own, x, y, side); return; }
+                boolean fast = rams >= READY || dive >= HOWLS;
+                double dx = dive >= 0 ? diveGoX : ramWay, dy = dive >= 0 ? diveGoY : 0, turn = dive >= 0 ? side * lean : fast ? ramWay * .12 : stops >= 0 ? -ramWay * .16 : -ramWay * .1, middle = y + Sprite.middle(g, Sprite.GOBLIN, own, side);
+                if (fast) for (int n = 3; n > 0; n--) Sprite.ghost(g, Sprite.GOBLIN, own, x - dx * n * 17, middle - dy * n * 17, side, turn);
+                Sprite.at(g, Sprite.GOBLIN, own, x, middle, side, turn);
+                return;
+            }
             if (!shown()) Game.drawThing(g, "m", CLOCK, Bosses.x() - left, Bosses.y() - top);
         } catch (ReflectiveOperationException | RuntimeException e) { /* not drawn */ }
     }
@@ -681,21 +857,26 @@ final class Goblin implements Bosses.Boss {
             if (aims >= 0) razor(g, x + side * 12, y - 46, aims * .02);
             flame.draw(g, left, top);
             if (holds >= 0) held(g, x, y);
-            if (tangled > 0) {                                                             // his arms and the glider in web
-                double grown = Math.min(1, (2700 - tangled) / 200.0);
-                for (int n = 0; n < 2; n++) Webs.put(g, Webs.WRAP, x + (n % 2 == 0 ? -1 : 2), y - 14 - n * 6, (n % 2 == 0 ? .95 : -.9) * grown, .8 * grown, 0);
-                Webs.put(g, Webs.NET, x, y - 5, 1.35 * grown, 1.1 * grown, 0);
+            if (tangled > 0) {                                                             // his arms in web; the glider stays free, and carries him
+                double grown = Math.min(1, (WEBBED - tangled) / 160.0);
+                for (int n = 0; n < 2; n++) Webs.put(g, Webs.WRAP, x + (n % 2 == 0 ? -1 : 2), y - 16 - n * 7, (n % 2 == 0 ? .8 : -.75) * grown, .6 * grown, 0);
             }
+            if (torn > 0) for (int i = 0; i < 10; i++) {                                    // the pieces of it
+                double p = 1 - torn / 320.0, a = i * .63, r = 10 + 40 * p;
+                int size = i % 3 == 0 ? 3 : 2;
+                box(g, i % 2 == 0 ? 0xFFFFFF : 0xB8C4D0, (int) (x + Math.cos(a) * r), (int) (y - 26 + Math.sin(a) * r * .7 + 26 * p * p), size + 2, size);
+            }
+            if (slash > 0 && slash < 131) slash(g, x, y, Moves.looksRight(0) ? 1 : -1);
             if (pulls >= 0) Body.pulled(g, Game.num("bb", 0) - left, Game.num("bc", 0) - top, x - (x + left >= pullX ? 8 : -8), y - 34);
             if (dive >= 0) blades(g, x, y);
-            if (slips >= 0 || rams >= 430) {                                                // how fast he is
-                int way = slips >= 0 ? slipSide : ramWay;
-                for (int i = 0; i < 6; i++) box(g, i % 2 == 0 ? 0xB8FFC8 : 0x3CC86A, x - way * (26 + i * 7) - (way > 0 ? 18 : 0), y - 48 + i * 9, 18, 1);
-            }
-            if (rams >= 0) {                                                               // the blades at the front come out, and sparks fly
-                int bx = x + ramWay * 30, out = Math.min(16, rams / 16);
-                for (int i = 0; i < out; i++) { box(g, 0xDCE6EE, bx + ramWay * i, y - 8 + i / 4, 1, Math.max(1, 5 - i / 4)); box(g, 0x6C7C8C, bx + ramWay * i, y - 4, 1, 1); }
-                if (rams / 60 % 2 == 0) { box(g, 0xFFF4C0, bx + ramWay * out - 1, y - 12, 2, 12); box(g, 0xFFF4C0, bx + ramWay * out - 6, y - 7, 12, 2); }
+            if (slips >= 0) for (int i = 0; i < 6; i++) box(g, i % 2 == 0 ? 0xB8FFC8 : 0x3CC86A, x - slipSide * (26 + i * 7) - (slipSide > 0 ? 18 : 0), y - 48 + i * 9, 18, 1);
+            if (rams >= 0 || stops >= 0) {                                                  // the blades at the front, and what they strike out of the roof
+                int bx = x + ramWay * 26, out = stops >= 0 ? Math.max(0, 14 - stops / 16) : Math.min(14, rams / 20), t = rams >= 0 ? rams : stops;
+                for (int n = 0; n < 2; n++) for (int i = 0; i < out; i++) { box(g, 0xDCE6EE, bx + ramWay * i, y - 2 + n * 5 + i / 5, 1, Math.max(1, 3 - i / 5)); box(g, 0x6C7C8C, bx + ramWay * i, y + n * 5 + 1, 1, 1); }
+                if (rams >= READY || stops >= 0) for (int i = 0; i < 9; i++) {
+                    int k = (i * 37 + t) % 60;
+                    box(g, k < 16 ? 0xFFF8D0 : k < 36 ? 0xFFC040 : 0xE06018, bx - ramWay * k, y + 5 - (i * 23 + t / 9) % 5 - k * (i % 4) / 9, k < 30 ? 3 : 2, 1);
+                }
             }
             Bat held = lasso;
             if (held != null) {
@@ -716,7 +897,7 @@ final class Goblin implements Bosses.Boss {
     }
 
     /** The blades of the glider towards him, and behind it lines when it comes. */
-    private void blades(Graphics g, int x, int y) {
+    private void blades(Graphics g, int x, int y) throws ReflectiveOperationException {
         double out = Math.min(18, dive / 14.0), nx = -diveGoY, ny = diveGoX, fx = x + diveGoX * 26, fy = y - 2 + diveGoY * 18;
         for (int side = -1; side <= 1; side += 2) for (int i = 0; i < out; i++) {
             int bx = (int) (fx + diveGoX * i + nx * side * (6 - i * .2)), by = (int) (fy + diveGoY * i + ny * side * (6 - i * .2)), w = Math.max(1, 4 - i / 5);
@@ -726,10 +907,25 @@ final class Goblin implements Bosses.Boss {
         int tx = (int) (fx + diveGoX * out), ty = (int) (fy + diveGoY * out);
         if (dive / 60 % 2 == 0) { box(g, 0xFFF4C0, tx - 1, ty - 6, 2, 12); box(g, 0xFFF4C0, tx - 6, ty - 1, 12, 2); }
         if (dive < HOWLS) {                                                                // where he will come down
-            for (int i = 0; i < 9; i++) if ((i + dive / 60) % 3 == 0) box(g, dive > AIMS ? 0xFF5A3C : 0x3CC86A, (int) (tx + diveGoX * (12 + i * 14)), (int) (ty + diveGoY * (12 + i * 14)), 3, 3);
+            double cx = 2 * toDiveX - (startX + endDiveX) / 2, cy = 2 * toDiveY - startY, ox = x - Bosses.x(), oy = y - Bosses.y();
+            for (int i = 2; i < 16; i++) if ((i + 30 - dive / 60) % 3 == 0) {
+                double q = i / 24.0;
+                box(g, dive > AIMS ? 0xFF5A3C : 0x3CC86A, (int) (ox + (1 - q) * (1 - q) * startX + 2 * q * (1 - q) * cx + q * q * endDiveX), (int) (oy + (1 - q) * (1 - q) * startY + 2 * q * (1 - q) * cy + q * q * startY), 3, 3);
+            }
             return;
         }
-        for (int i = 0; i < 7; i++) for (int n = 0; n < 14; n++) { double back = 30 + i * 5 + n * 2, off = (i - 3) * 8; box(g, i % 2 == 0 ? 0xB8FFC8 : 0x3CC86A, (int) (x - diveGoX * back + nx * off), (int) (y - 24 - diveGoY * back + ny * off), 2, 1); }
+    }
+
+    /** Four claws through the air, or the way his foot took. */
+    private void slash(Graphics g, int x, int y, int side) {
+        double p = 1 - slash / 130.0;
+        for (int pass = 0; pass < 2; pass++) for (int n = 0; n < 3; n++) for (int i = 0; i < 90; i++) {        // three claws: three thin crescents, light inside, thin at both ends
+            double q = i / 89.0, s = (q - p + .4) / .75;
+            if (s < 0 || s > 1) continue;
+            double a = slashUp > 0 ? 1.1 - 2.3 * q : -1.2 + 2.1 * q, r = 30 + n * 6, wide = 2.6 * Math.sin(Math.PI * s) * (n == 1 ? 1 : .75) + (pass == 0 ? 1 : 0);
+            if (wide < .8) continue;
+            box(g, pass == 0 ? 0x2E8F5C : 0xE8FFF0, (int) (x + side * (8 + Math.cos(a) * r) - wide / 2), (int) (y - 34 + Math.sin(a) * r * .8 - wide / 2), (int) Math.ceil(wide), (int) Math.ceil(wide));
+        }
     }
 
     private static final double[] LIMP = {0, 0, -22,   8, 14, 20, 34,   14, -58,  -8, -56,   8, 0,  -6, 2,   1, -1, 1, 1,   4, 2.5, .95};

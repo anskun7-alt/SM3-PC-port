@@ -125,6 +125,35 @@ final class Art {
         return ((int[][]) fB.get(canvas))[s][(((int[][]) fA.get(canvas))[s][clock[at + 1]] >>> 16) + clock[at + 7]] >>> 22;
     }
 
+    private static int[] whole, empty;                                                       // what his pictures are made of, and the same with nothing in them
+    private static int blanked = -1;
+
+    /** The game goes on with everything he does (its pictures also carry him along), but nothing of him is seen: a move draws him. */
+    static void blank(boolean on) throws ReflectiveOperationException {
+        if (fC == null || canvas == null) return;
+        int[][] all = (int[][]) fC.get(canvas);
+        if (blanked >= 0 && blanked < all.length && all[blanked] == empty) all[blanked] = whole;
+        blanked = -1;
+        if (!on) return;
+        int s = Moves.clock()[40];
+        if (s < 0 || s >= all.length || all[s] == null) return;
+        whole = all[s];
+        empty = new int[whole.length];
+        all[s] = empty;
+        blanked = s;
+    }
+
+    static boolean blank() { return blanked >= 0; }
+
+    /** Does the game draw nobody now where Spider-Man is? Only then a move may draw him itself. */
+    static boolean gone() throws ReflectiveOperationException {
+        int s = Moves.clock()[40];
+        if (fC == null || canvas == null) return false;
+        int[] frames = ((int[][]) fC.get(canvas))[s];
+        int n = frame(5);
+        return n >= 0 && n < frames.length && (frames[n] & 255) == 0;
+    }
+
     /** Someone is not drawn by the game until the next picture (a move draws him itself). */
     static void hide(int who) throws ReflectiveOperationException {
         if (who == 5 && Moves.clock()[who * 8] == set(13312)) { pose(NOBODY); return; }                                             // on his feet he has an empty picture of his own; on walls the game uses another list

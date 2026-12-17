@@ -172,6 +172,7 @@ public final class Moves {
 
     private static void play(int ms) throws ReflectiveOperationException {
         {
+            Art.blank(false);
             showCombo = false;
             holdDown = false;
             Troopers.step();
@@ -184,13 +185,13 @@ public final class Moves {
             Fair.step(ms);
             Foes.step(ms);
             Bosses.step(ms, !busy());
-            if (Bosses.busy()) { throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
+            if (Bosses.busy()) { Combos.clear(); Flips.clear(); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             Air.fall(ms, busy());
             Air.old(ms);
             Dance.step(ms);
             if (Dance.busy()) { throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             Sense.step(ms);
-            if (Sense.busy()) { throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
+            if (Sense.busy()) { Combos.clear(); Flips.clear(); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             if (Body.busy()) { Body.step(ms); if (Hurl.drawing()) Hurl.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             energy();
             if (Roots.busy()) { Roots.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
@@ -451,6 +452,9 @@ public final class Moves {
         if (newSpark != null) newSpark.invoke(canvas, x, y, 0, 0, (byte) 4);
     }
 
+    /** Nothing can hit him now: he reels already, or he spins out of its way. */
+    static boolean safe() { return Flips.dodges() || Game.ask("h", false); }
+
     /** A rocket has hit him: the game's own "hit by a bomb". */
     static void hurt() throws ReflectiveOperationException {
         if (hurtHim == null) hurtHim = own(int.class, boolean.class, boolean.class);
@@ -505,7 +509,7 @@ public final class Moves {
     static void struck(int i, int way, boolean bomb) throws ReflectiveOperationException {
         Game.run("g", 9);
         if (bomb) Game.run("x", SHAKE);
-        if (i == 0 && boss()) { Game.run("p", bomb ? 60 : 40); return; }
+        if (i == 0 && boss()) { Game.run("p", bomb ? Game.num("ak", 0) == 3 || Game.num("ak", 0) == 10 ? 22 : 60 : 40); return; }
         ((short[]) enemyFacing.get(null))[i] = (short) (way > 0 ? 2 : 0);
         Game.run("e", i, 38);
         Game.run("g", i, bomb ? 80 : 60);
@@ -527,11 +531,17 @@ public final class Moves {
             nearest = far;
             enemy = i;
         }
-        if (enemy < 0) {                                                                  // nobody to do it to: he shows it
+        if (enemy < 0) {                                                                  // nobody in front of him: only with something on his web he can swing that around
             if (hits < 3 || boss() && far(0) < 90) return;
-            Prompts.offer(hits == 3 ? "Web volley" : "Web whip", Prompts.WEB);
+            int caught = -1;
+            for (int i = boss() ? 1 : 0, n = count(); i < n; i++) if (alive(i) && doing(i) == 17 && !strong(i) && far(i) < 150 && Math.abs(placeY(i) - y) < 12 && (caught < 0 || far(i) < far(caught))) caught = i;
+            boolean thing = caught < 0 && Hurl.beside();
+            if (caught < 0 && !thing) return;
+            Prompts.offer(thing ? "Swing it at them" : "Swing him around", Prompts.WEB);
             if (!Buttons.web || !Buttons.landed()) return;
-            Combos.alone(hits);
+            Buttons.used();
+            Game.setNum("bx", 0);
+            if (thing) Hurl.now(); else { Body.hold(); Whirl.begin(caught); }
             return;
         }
         if (hits == 2 && !black() && dazed() >= 0) return;                                // he is dazed already: the web goes all around him
@@ -1944,6 +1954,7 @@ public final class Moves {
     // ---- what is seen -----------------------------------------------------------------------------
 
     public static boolean drawing() {
+        if (Ruin.lost()) return true;
         if (Game.num("U", 0) != 0) return Game.playing() && (!hung.isEmpty() || Blood.any()) && !Game.flag("P", false);
         return Game.playing() && (Gentle.drawing() || Suit.busy() || Suit.says() || Combos.drawing() || Roots.drawing() || Flips.drawing() || Perch.busy() || gripped >= 0 || grabbed >= 0 || Sense.drawing() || Venom.drawing() || Dance.busy() || Suplex.busy() || Air.drawing() || Hurl.drawing() || Blast.busy() || Body.busy() || Whirl.busy() || Foes.drawing() || Disarm.drawing() || Bosses.drawing() || Hurl.street() || hauling > 0 || spraying > 0 || Alarm.drawing() || Fury.drawing() || Rockets.drawing() || Chiefs.drawing() || Blood.any() || wrapping >= 0 || smashing >= 0 || phase != NONE || sinceHit < WAVE || target >= 0 || tied >= 0 || !hung.isEmpty());
     }
@@ -1952,6 +1963,7 @@ public final class Moves {
     public static void draw(Graphics g) {
         int left = Game.num("ac", 0), top = Game.num("ad", 0);
         g.setClip(0, 0, g.getClipWidth(), g.getClipHeight() - 26);                        // not over the bar at the bottom
+        if (Ruin.lost()) { Ruin.over(g); return; }
         if (Game.num("U", 0) != 0) {                                                      // a talk box lies over the top of the picture
             int box = Math.max(0, Game.num("db", 0) + 1);
             g.setClip(0, box, g.getClipWidth(), Math.max(0, g.getClipHeight() - box));

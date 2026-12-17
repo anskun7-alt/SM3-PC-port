@@ -118,7 +118,7 @@ final class Symbiote implements Bosses.Boss {
         reach = time < 1000 ? Math.min(330, (time - 560) * .85) : Math.max(0, 330 - (time - 1000) * 1.2);
         int state = Game.num("aX", 0);
         boolean under = state == 40 || state == 7 || lies(), there = side * (px - x) > 0 && Math.abs(px - x) < reach + 26 && py > y - 14;
-        if (there && !under && time < 1000 && !Game.ask("h", false)) {
+        if (there && !under && time < 1000 && !Moves.safe()) {
             act = PULLS;
             pulls = 0;
             from = px;
@@ -151,7 +151,7 @@ final class Symbiote implements Bosses.Boss {
             s.age += ms;
             int out = s.age - s.wait;
             if (before < s.wait && out >= 0) { Game.run("x", 60); if (Math.abs(s.x - px) < 160) Game.run("g", 9); }
-            if (out > 20 && out < 260 && !s.hit && Math.abs(px - s.x) < 17 && py > s.y - 34 && py < s.y + 6 && !Game.ask("h", false) && !lies()) {
+            if (out > 20 && out < 260 && !s.hit && Math.abs(px - s.x) < 17 && py > s.y - 34 && py < s.y + 6 && !Moves.safe() && !lies()) {
                 for (Spike all : spikes) all.hit = true;                                   // one of them is enough
                 Moves.knock(95, s.x - side * 10);
             }

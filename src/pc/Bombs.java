@@ -7,7 +7,7 @@ package pc;
 final class Bombs {
     private Bombs() { }
 
-    private static final int BOMB = 5, BANG = 4, REACH = 54;
+    private static final int BOMB = 5, BANG = 4, REACH = 64;
     private static int[][] last = {};                                                      // where they were, and where they were going
     private static int health;
     private static Object round;
@@ -39,10 +39,11 @@ final class Bombs {
     private static void bursts(int x, int y, boolean touched) throws ReflectiveOperationException {
         Rockets.burst(x, y);
         Game.run("x", 200);
-        if (touched || Game.ask("h", false) || Game.ask("j", false) || Moves.busy()) return;
+        if (touched) { Game.setNum("aY", Math.max(1, Game.num("aY", 0) - Game.num("H", 120) * 2 / 5)); return; }       // right on him: worse than the game had it
+        if (Moves.safe() || Game.ask("j", false) || Moves.busy()) return;
         int left = Game.num("be", 0), top = Game.num("bf", 0), right = left + Game.num("bg", 0), bottom = top + Game.num("bh", 0);
         double far = Math.hypot(Math.max(0, Math.max(left - x, x - right)), Math.max(0, Math.max(top - y, y - bottom)));
         if (far > REACH || !Moves.line(Game.num("bb", 0), Game.num("bc", 0), x, y + 25)) return;                  // a wall keeps it off
-        Moves.reel((int) (Game.num("H", 120) * (.9 - .55 * far / REACH)));
+        Moves.reel((int) (Game.num("H", 120) * (1.35 - .75 * far / REACH)));
     }
 }

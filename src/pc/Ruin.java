@@ -7,28 +7,29 @@ import java.util.Random;
 import javax.microedition.lcdui.Graphics;
 
 /**
- * The Goblin's bomb has gone off: the houses around him come down, stone by stone, the street burns, people run and
- * scream, and the Goblin hangs above it and laughs. Then the mission is lost. What falls is the picture of the level itself,
- * cut into blocks at the moment of the blast.
+ * The Goblin's bomb has gone off: the houses around him come down, stone by stone, the street burns, one hears people
+ * scream, and the Goblin hangs above it and laughs. Spider-Man falls with the roof, head over heels, and stays lying; at the
+ * end he is on his knees, with his head down: the game's own picture of him when he is beaten, seen from near. Then the
+ * mission is lost. What falls is the picture of the level itself, cut into blocks at the moment of the blast.
  */
 final class Ruin {
     private Ruin() { }
 
-    private static final int SIZE = 30, ENDS = 6600, BOSS = 911, GLIDER = 912;
-    private static final String[] SCREAMS = {"HELP!", "RUN!", "AAAAH!", "NOOO!", "MY HOUSE!", "WHERE IS MY SON?", "IT IS COMING DOWN!"};
+    private static final int SIZE = 30, ENDS = 8600, ZOOMS = 1900, BOSS = 911, GLIDER = 912;
 
     private static final class Block { BufferedImage p; double x, y, vx, vy, turn, spin, rests; int from; boolean down; }
-    private static final class Man { double x, speed, far; int cloth, skin, hair, says, at; boolean skirt; }
 
     private static volatile int time = -1;
     private static boolean cut;
     private static int px, py, side;
     private static List<Block> blocks = new ArrayList<>();
-    private static List<Man> men = new ArrayList<>();
     private static List<int[]> blasts = new ArrayList<>();                                   // place, when, how large
 
     static boolean on() { return time >= 0; }
-    static void afresh() { time = -1; blocks = new ArrayList<>(); }
+    static void afresh() { time = -1; blocks = new ArrayList<>(); lost = false; shot = null; Screams.stop(); }
+    private static boolean lost;
+    private static BufferedImage shot;                                                      // him on his knees, for the screen that says so
+    private static int lands, hits;                                                        // when he strikes the rubble
 
     static void begins() throws ReflectiveOperationException {
         Random r = new Random();
@@ -37,23 +38,10 @@ final class Ruin {
         px = Game.num("bb", 0);
         py = Game.num("bc", 0);
         side = Game.flag("U", false) ? 1 : -1;
-        List<Man> all = new ArrayList<>();
-        int[] cloths = {0xC03A30, 0x3A62B8, 0xD8B040, 0x4A8A4E, 0x9050A0, 0xD8D8D0, 0x3C3C48, 0xD07830, 0x6AA8C8}, skins = {0xE8B890, 0xC08858, 0x8A5A38, 0xF0C8A0}, hairs = {0x2A1C14, 0x5A3A1C, 0xC8A050, 0x101014, 0x8A8A88};
-        for (int i = 0; i < 15; i++) {
-            Man m = new Man();
-            int way = i % 2 == 0 ? 1 : -1;
-            m.speed = way * (70 + r.nextInt(55));
-            m.x = way > 0 ? -20 - r.nextInt(220) : 1 + r.nextInt(220);                          // from the edge of the picture (see draw)
-            m.far = r.nextDouble();
-            m.cloth = cloths[r.nextInt(cloths.length)];
-            m.skin = skins[r.nextInt(skins.length)];
-            m.hair = hairs[r.nextInt(hairs.length)];
-            m.skirt = r.nextInt(3) == 0;
-            m.says = i < 7 ? i : -1;
-            m.at = 1300 + i * 560;
-            all.add(m);
-        }
-        men = all;
+        lost = says = false;
+        shot = null;
+        lands = hits = 0;
+        Screams.start();
         List<int[]> bangs = new ArrayList<>();
         for (int i = 0; i < 13; i++) bangs.add(new int[] {r.nextInt(1000), 80 + r.nextInt(620), i == 0 ? 60 : 200 + i * 260 + r.nextInt(150), 26 + r.nextInt(34)});
         blasts = bangs;
@@ -79,7 +67,9 @@ final class Ruin {
         Game.run("l", 0);                                                                  // and that was it
         Game.setNum("bk", 0);
         if (Moves.black()) Game.setNum("aY", 1);
+        lost = true;
         Moves.reel(4000);
+        time = -1;
     }
 
     /** How high the rubble lies there, with the heap in which he kneels. */
@@ -90,7 +80,7 @@ final class Ruin {
 
     private static void cut(Graphics g, int wide, int high, int floor) {
         Random r = new Random(5);
-        heap = Math.max(40, Math.min(wide - 40, px - seenFrom));
+        heap = Math.max(150, Math.min(wide - 150, px - seenFrom));
         List<Block> all = new ArrayList<>();
         BufferedImage whole = g.take(0, 0, wide, high);
         if (whole == null) return;
@@ -189,50 +179,109 @@ final class Ruin {
             }
         }
         hero(g, px - left, py - top, high - (int) pile(heap) - 2, now);
-        // the people
-        Man speaks = null;
-        for (Man m : men) {
-            if (now < 900) break;
-            m.x += m.speed * f;
-            double x = m.speed > 0 ? m.x : wide + m.x;
-            if (m.speed > 0 && x > wide + 30) m.x = -30; else if (m.speed < 0 && x < -30) m.x = 30;
-            man(g, m, (int) x, high - 1 - (int) (m.far * 9), now);
-            if (m.says >= 0 && now > m.at && now < m.at + 900) speaks = m;
-        }
+        int near = lands > 0 ? lands + 2500 : ENDS;                                         // from then on one goes up to him
         if (now > 700) {                                                                   // he has all the time in the world
             double in = Math.min(1, (now - 700) / 900.0);
             int x = wide / 2 + (int) (46 * Math.sin(now / 900.0)), y = (int) (-30 + (high * .42 + 30) * in * (2 - in) + 5 * Math.sin(now / 240.0));
             Game.drawThing(g, "m", GLIDER, x, y);
             Game.drawThing(g, "m", BOSS, x, y);
-            String words = now < 1700 ? null : now < 3300 ? "HA HA HA HA!" : now < 5400 ? "LOOK AT YOUR CITY!" : null;
-            if (words != null) Bubble.draw(g, words, x, y - 72, now - (now < 3300 ? 1700 : 3300));
+            if (now > near - 300) y -= (int) ((now - near + 300) * .16);
+            String words = now < 1700 ? null : now < 3000 ? "HA HA HA HA!" : now < near ? "LOOK AT YOUR CITY!" : null;
+            if (words != null) Bubble.draw(g, words, x, y - 72, now - (now < 3000 ? 1700 : 3000));
         }
-        if (speaks != null) Bubble.draw(g, SCREAMS[speaks.says], (int) (speaks.speed > 0 ? speaks.x : wide + speaks.x), high - 40, now - speaks.at);
-        if (now > 4300) Goblin.line(g, "THE CITY IS LOST", 46);
+        if (now > near) closer(g, wide, high, high - (int) pile(heap) - 2, (now - near) / (double) ZOOMS);
+        if (now > near + 900) Goblin.line(g, "THE CITY IS LOST", 46);
         if (now < 420 && (now > 250 ? now / 40 % 2 == 0 : true)) for (int row = now > 200 ? 1 : 0; row < all; row += now > 200 ? 3 : 1) box(g, now < 120 ? 0xFFFFFF : 0xFFE2A8, 0, row, wide, 1);
-        if (now > ENDS - 500) for (int row = 0; row < all; row++) if (row % 8 < (now - ENDS + 500) / 50) box(g, 0x000000, 0, row, wide, 1);
+        if (now > ENDS - 500) whole(g, wide, all, () -> { for (int row = 0; row < all; row++) if (row % 8 < (now - ENDS + 500) / 50) box(g, 0x000000, 0, row, wide, 1); });
     }
 
-    private static final double[] FALLS = {0, 0, -22,   8, 14, 20, 34,   14, -58,  -8, -56,   8, 0,  -6, 2,   1, -1, 1, 1,   4, 2.5, .95},
-            STANDS = {0, 0, -24,   6, 10, 14, 10,   12, -20,  -10, -20,   8, 0,  -8, 0,   -1, -1, 1, 1,   4, 2.5, .95},
-            LOOKS = {0, -4, -12,   2, 2, 0, -22,   7, -10,  -9, -10,   5, -1,  2, -1,   -1, -1, 1, 1,   4, 2.5, .95},
-            GRIEVES = {0, -6, -10,   16, 30, 46, 84,   9, -5,  4, -4,   5, -1,  2, -1,   -1, -1, 1, 1,   4, 2.5, .95};
+    private static final int[] OVER = {213, 80, 214, 90, 212, 80}, AFTER = {215, 1150, 236, 750, 224, 100};
 
-    /** The roof goes from under him. On his knees in what is left of it he looks up at it once, and then his head sinks: he did not save them. */
+    /** The roof goes from under him: he turns over and over, strikes the rubble, is thrown up again and stays lying. Then he drags himself up, as far as his knees. */
     private static void hero(Graphics g, double x, double y, int floor, int now) {
-        x += (heap - x) * Math.max(0, Math.min(1, (now - 750) / 500.0));
-        double t = Math.max(0, (now - 750) / 1000.0), at = Math.min(floor, y + 330 * t * t);
-        if (now < 750) { Puppet.draw(g, STANDS, x + now / 40 % 2, y, side, 229, 116, true, true); return; }
-        if (at < floor) { Body.turned(g, FALLS, x, at - 24, 0, -24, side, side * t * 4.5, 229, 116); return; }
-        double down = Math.sqrt(Math.max(0, floor - y) / 330) * 1000 + 750;
-        double sinks = Math.max(0, Math.min(1, (now - down - 1300) / 900)), sobs = sinks == 1 ? Math.abs(Math.sin(now / 130.0)) * Math.max(0, Math.sin(now / 520.0)) : 0;
-        sinks = sinks * sinks * (3 - 2 * sinks);
-        double[] v = new double[LOOKS.length];
-        for (int i = 0; i < v.length; i++) v[i] = LOOKS[i] + (GRIEVES[i] - LOOKS[i]) * sinks;
-        v[5] += 5 * sobs;
-        v[6] += 4 * sobs;
-        Puppet.draw(g, v, x, floor, side, 229, 116, true, true);
+        double t = Math.max(0, (now - 700) / 1000.0), whole = Math.sqrt(Math.max(30, floor - y + 60) / 400), at = y - 60 * Math.sin(Math.PI * Math.min(1, t / whole / .5) * .5) + (floor - y + 60) * t * t / whole / whole;      // the blast throws him up first
+        x += (heap - x) * Math.min(1, t / whole);
+        if (now < 700) { Sprite.stands(g, Sprite.HIM, now < 300 ? 211 : 210, x + now / 40 % 2, y, side); return; }
+        if (t < whole) { Sprite.at(g, Sprite.HIM, Sprite.of(OVER, now % 250), x, Math.min(at, floor) - 26, side, -side * t * 9); return; }
+        if (lands == 0) { lands = now; bang(x, floor, 900); }
+        int since = now - lands;
+        if (since < 430) {                                                                 // up once more, half over, and down on his back
+            double p = since / 430.0;
+            Sprite.at(g, Sprite.HIM, p < .55 ? 214 : 213, x - side * 16 * p, floor - 14 - 34 * Math.sin(Math.PI * p), side, -side * (.5 + p * 1.2));
+            puff(g, x, floor, since / 620.0, 1);
+            return;
+        }
+        if (hits == 0) { hits = 1; bang(x, floor, 350); }
+        x -= side * 16;
+        int picture = Sprite.of(AFTER, since - 430);
+        double shakes = picture == 236 ? Math.sin(now / 45.0) * .8 : 0;
+        if (picture == 224) x += side * 10;
+        Sprite.stands(g, Sprite.HIM, picture, x + shakes, floor + (picture == 215 ? -3 : 0), picture == 224 ? side : side);
+        if (since < 620) puff(g, x, floor, since / 620.0, 1);
+        if (since < 1000) puff(g, x, floor, (since - 430) / 570.0, .6);
     }
+
+    private static void bang(double x, int floor, int hard) { Game.run("x", hard); Game.run("g", 9); }
+
+    /** What he strikes out of the rubble: dust to both sides, and stones. */
+    private static void puff(Graphics g, double x, int floor, double p, double large) {
+        if (p <= 0 || p >= 1) return;
+        for (int i = 0; i < 14; i++) {
+            int way = i % 2 == 0 ? 1 : -1;
+            double out = way * (8 + i * 4.2) * large * Math.sqrt(p) * 1.5, up = (6 + i * 7 % 12) * large * Math.sin(Math.PI * p);
+            blob(g, i % 3 == 0 ? 0xA08478 : i % 3 == 1 ? 0x846A60 : 0x6A524C, x + out, floor - up, (3 + i % 4 * 1.6) * large * (1 - p * p) * 1.4);
+            box(g, 0x3A2A28, (int) (x + out * 1.7), (int) (floor - 70 * large * p * (1 - p) * (1 + i % 3 * .7) * 1.6), 3, 3);
+        }
+    }
+
+    /** Up to him, until only he is left in the picture, and the fires behind him. */
+    private static void closer(Graphics g, int wide, int high, int floor, double p) {
+        p = Math.min(1, p);
+        p = p * p * (3 - 2 * p);
+        BufferedImage all = g.take(0, 0, wide, high);
+        if (all == null) return;
+        int down = high + (int) (28 * Math.min(1, p * 3));
+        double times = 1 + 2.4 * p, w = wide / times, h = down / times, midX = wide / 2.0 + (heap - side * 6 - wide / 2.0) * Math.min(1, p * 1.25), midY = high / 2.0 + (floor - 20 - high / 2.0) * Math.min(1, p * 1.25);
+        int s = all.getWidth() / wide, cw = (int) (w * s), ch = (int) (h * s), cx = (int) Math.max(0, Math.min(all.getWidth() - cw, (midX - w / 2) * s)), cy = (int) Math.max(0, Math.min(all.getHeight() - ch, (midY - h / 2) * s));
+        BufferedImage piece = all.getSubimage(cx, cy, cw, ch);
+        if (p >= 1 && shot == null) shot = piece;
+        whole(g, wide, down, () -> g.hang(piece, wide / 2.0, 0, wide, down, 0));
+    }
+
+    /** Draws something over the whole picture, but not over the spider that looks up out of the bar at the bottom. */
+    private static void whole(Graphics g, int wide, int high, Runnable draws) {
+        int all = g.getClipHeight(), top = all - 20;                                          // it is a ball of 31, with its middle 12 below the edge
+        g.setClip(0, 0, wide, Math.min(high, top));
+        draws.run();
+        for (int y = top; y < high; y += 2) {
+            int half = (int) Math.sqrt(Math.max(0, 32 * 32 - (all + 12 - y) * (all + 12 - y)));
+            g.setClip(0, y, 41 - half, 2);
+            draws.run();
+            g.setClip(41 + half, y, wide - 41 - half, 2);
+            draws.run();
+        }
+        g.setClip(0, 0, wide, all);
+    }
+
+    /** The screen on which the game says that he was defeated: instead of the little piece of the level, him in the rubble. */
+    static void over(Graphics g) {
+        int wide = g.getClipWidth(), high = g.getClipHeight(), h = (int) (high * .58), w = Math.min(wide - 40, h * 2), y = (int) (high * .34), from = says ? high * 31 / 100 : 0;      // above it the game writes it
+        whole(g, wide, high, () -> box(g, 0x000000, 0, from, wide, high - from));
+        if (says) box(g, 0x000000, 0, 0, wide, high * 22 / 100);
+        if (shot == null) return;
+        int ph = shot.getHeight(), pw = Math.min(shot.getWidth(), ph * w / h);
+        g.hang(shot.getSubimage((shot.getWidth() - pw) / 2, 0, pw, ph), wide / 2.0, y, w, h, 0);
+    }
+
+    /** Until the game goes on to something else. */
+    static boolean lost() {
+        if (!lost) return false;
+        int closes = Game.num("U", 0);                                                      // the game closes the picture around him: 1, 2, 3, and 4 is black
+        if (closes >= 2) says = true;
+        else if (says || !Game.playing()) { lost = says = false; shot = null; }
+        return lost;
+    }
+    private static boolean says;
 
     /** Tongues of fire that lick up side by side, dark red outside and bright inside. */
     private static void fire(Graphics g, double x, double y, double size, double beat, int now) {
@@ -245,32 +294,6 @@ final class Ruin {
                 g.fillRect((int) (at - half + 2.5 * p * Math.sin(now / 110.0 + row * .25 + i + beat)), (int) (y - row), Math.max(1, (int) (2 * half)), 2);
             }
         }
-    }
-
-    /** Somebody from the street, with his arms in the air. */
-    private static void man(Graphics g, Man m, int x, int y, int now) {
-        int step = (int) (now / 85 + m.far * 10) % 4, up = step % 2, way = m.speed > 0 ? 1 : -1;
-        int[] front = {6, 2, -4, 1}, back = {-5, 1, 5, 2};
-        y -= up;
-        leg(g, 0x20222C, x, y - 11, x + way * front[step], y + up);
-        leg(g, 0x2C303C, x, y - 11, x + way * back[step], y + up);
-        box(g, m.cloth, x - 3, y - 20, 7, 10);
-        if (m.skirt) { box(g, m.cloth, x - 4, y - 11, 9, 3); box(g, m.cloth, x - 5, y - 8, 11, 2); }
-        int wave = (int) (2 * Math.sin(now / 60.0 + m.far * 9));
-        leg(g, m.cloth, x - 3, y - 18, x - 6, y - 23);
-        leg(g, m.cloth, x + 3, y - 18, x + 6, y - 23);
-        leg(g, m.skin, x - 6, y - 23, x - 5 + wave, y - 29);
-        leg(g, m.skin, x + 6, y - 23, x + 5 - wave, y - 29);
-        box(g, m.skin, x - 2, y - 26, 5, 6);
-        box(g, m.hair, x - 3, y - 28, 7, 3);
-        if (m.skirt) box(g, m.hair, x - 3 - (way > 0 ? 1 : -5), y - 26, 2, 6);
-        box(g, 0x501010, x + (way > 0 ? 1 : -1), y - 23, 2, 2);                                // the mouth wide open
-    }
-
-    private static void leg(Graphics g, int colour, int x, int y, int toX, int toY) {
-        g.setColor(colour);
-        int n = Math.max(1, Math.max(Math.abs(toX - x), Math.abs(toY - y)));
-        for (int i = 0; i <= n; i++) g.fillRect(x + (toX - x) * i / n, y + (toY - y) * i / n, 2, 2);
     }
 
     private static int rgb(double r, double g, double b) { return (int) r << 16 | (int) g << 8 | (int) b; }

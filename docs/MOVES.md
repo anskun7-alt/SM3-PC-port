@@ -42,6 +42,8 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 | Web his feet | Down + **D** | For the big ones: his feet stick to the ground. Hit him until he tears loose. | A big man or a gang leader. Every blow loosens the web a little. |
 | Web him up | **E** | Web balls grow over him until he lies there for the police. | Red suit. The enemy is dazed and weak. |
 | Swing | **Jump**, **Jump** | Swings on a web. **D** in the swing webs the next enemy. |  |
+| Spin aside | **Jump**, **E** | He turns sideways in the air and the attack goes past. A swing goes on. | In the air or on a swing. |
+| Catch yourself | **Jump** | A new web, before you hit the ground. | When your web is cut. Too late, and you fall hard. |
 
 ## Combos
 
@@ -50,10 +52,10 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 | Spider sting | **A**, **A**, Up + **A** | An uppercut that carries both up into the air. |  |
 | Flip kick | **A**, **A**, Left + **A** | He jumps off the enemy with a somersault backwards. | Away from him. |
 | Maximum spider | **A**, **A**, **A**, **A**, **E** | He darts from one enemy to the next and hits them all. In the black suit: the symbiote storm. | After it he is tired, and it needs some seconds. The black suit takes some health. |
-| Web strike | Right + **E** | Two webs, and he pulls himself at the enemy, feet first. Also at the Goblin in the air. | An enemy some steps away. |
+| Web strike | Right + **E** | Two webs, and he pulls himself at the enemy, feet first. Also at the Goblin in the air. Jump at the end: he swings away on a web. | An enemy some steps away. |
 | Web in the face | **A**, **A**, **D** | The enemy cannot see for a moment. |  |
-| Combo to the wall | **A**, **A**, **A**, **D** | To the next wall. With nobody there: a volley of webs. |  |
-| Combo over the head | **A**, **A**, **A**, **A**, **D** | Over your head into the ground. With nobody there: the web whip. |  |
+| Combo to the wall | **A**, **A**, **A**, **D** | To the next wall. With nobody in front: he swings a webbed enemy near him around, or slings a thing near him at the others. |  |
+| Combo over the head | **A**, **A**, **A**, **A**, **D** | Over your head into the ground. |  |
 
 ## Both suits
 
@@ -82,7 +84,7 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 | Webbed to the ground | On its own | Whoever has less than half his strength stays there. The others tear loose after a while: hit them before that. |  |
 | Web blast | Up + **E** | Webs everyone around at once. | The WEB bar is full. |
 | Hang from a lamp | Up + **D** | He hangs from the street lamp. | You hold him near a lamp. |
-| Change the suit | **Q** | The black one creeps up his leg and closes over him. | Only when the story is finished. |
+| Change the suit | **Q** | The black one creeps up his leg and closes over him. The story does it by itself after the first Goblin. | Only when the story is finished. |
 
 ## Black suit
 
@@ -101,14 +103,15 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 
 | Move | Press | What it does | When it works |
 |---|---|---|---|
-| Goblin in the air | **E** | Web strike: up to him and both feet into him. Or web him on his glider with **D**: then he cannot move and is open. | He is near you in the air. |
-| His razor bats | **A** | Strike one away. For the second one there is no time: jump. One may come from behind. | Up + **D** throws one back: that only throws him off his balance. |
-| His bombs | **D** | Send them back, or get well away: the blast reaches further than the bomb. |  |
+| Goblin in the air | **E** | Web strike: up to him and both feet into him. Or web him on his glider with **D**: for a moment he is open, then he tears it off. His glider stays his. | He is near you in the air. |
+| His razor bats | **A** | Strike one away. For the second one there is no time: jump. One may come from behind, and one can cut the web you swing on. | Up + **D** throws one back: that only throws him off his balance. |
+| His bombs | **D** | Send them back, or get well away: the blast reaches further than the bomb, and they hurt you more than him. |  |
 | His glider | **Jump** | He howls, the blades come out, and he charges. Get out of the line: then he hits the roof and is open. | If he catches you: **A** four times, or he throws you down. |
+| His claws and kicks | On its own | He comes down beside you and strikes three to five times in a row. Step back or jump before the first one. | After the last one he is open. |
 | His fire | On its own | The flame turns slowly after you. Over it, behind him, or far away. |  |
 | Do not suplex him | On its own | He flies up with you and slams you into the ground. |  |
 | His bomb in the city | On its own | One minute to beat him. When it goes off, the houses fall and the mission is lost. | He sets it when he is hurt. |
-| Sandman | Up + **D** | Break a pipe or a pump near him: wet, he can be hurt. |  |
+| Sandman | Up + **D** | Break a pipe or a pump near him: only right under the falling water he gets wet, and then he can be hurt. |  |
 | Out of the sand | Left, Right, quickly, again and again | Quickly, left and right. Then Up + **D** pulls you out, or Down + **D** washes the sand off. |  |
 | Venom | Up + **E** | Strike the rods together: he cannot stand the noise. | Pick them up first with **E**. |
 | The end | Down + **D** | Drive a rod into the ground at each of the four marks. Then strike them with **E**. |  |

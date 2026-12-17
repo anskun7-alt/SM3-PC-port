@@ -10,12 +10,16 @@ import javax.microedition.lcdui.Graphics;
  *   A A A A  E      Maximum Spider: from one side to the other, faster than one can look, and a last kick from above;
  *                   in the black suit the same with claws. He has to get his breath back after it, and for a while it does not work again
  *   towards + E     Web strike: two webs, and he flies in feet first
- * The rows with a web at the end (see Moves.combo) do something without anybody too: balls of web, and the web whip.
+ * Out of a strike he can swing away: jump, on the way there or after the kick.
  */
 final class Combos {
     private Combos() { }
 
-    private static final int NONE = 0, STING = 1, KICK = 2, STRIKE = 3, MOST = 4, SPRAY = 5, WHIP = 6, AIR = 7, OFF = 8;
+    private static final int NONE = 0, STING = 1, KICK = 2, STRIKE = 3, MOST = 4, AIR = 7, OFF = 8;
+    /** The game's own pictures: the flight behind the web, the kick with both legs, the flip kick. */
+    private static final int[] FLIGHT = {129, 70, 130, 100}, LEGS = {124, 60, 126, 100},
+            KICKS = {190, 45, 189, 110, 68, 50, 69, 55, 71, 60, 72, 60, 73, 60, 74, 60, 75, 60, 80, 60};
+    private static final int SHOOTS = 130, SWINGS = 110, STOPS = 80;
     private static final int PASS = 170, PASSES = 8, REST = 11000, TIRED = 620, STRIKES = 330, NEAR = 92;
 
     private static int move = NONE, time, side = 1, rest, passes, strikeRest, target;
@@ -80,8 +84,25 @@ final class Combos {
         if (way != 0 && Buttons.finisher) begin(STRIKE, way);
     }
 
-    /** A row that ends with the web button, and nobody there (see Moves.combo). */
-    static void alone(int hits) throws ReflectiveOperationException { begin(hits == 3 ? SPRAY : WHIP, Game.flag("U", false) ? 1 : -1); }
+    /** Jump, in the middle of a strike or after it: a web up to the houses, and away. */
+    private static boolean away() throws ReflectiveOperationException {
+        boolean jump = Input.jumpPressed();
+        if (move != STRIKE && move != AIR && move != OFF || move != OFF && time < SHOOTS) return false;
+        Prompts.offer("Swing away", Prompts.UP);
+        if (!jump) return false;
+        int way = Moves.way() != 0 ? Moves.way() : side;
+        move = NONE;
+        if (Moves.ground((int) x, (int) y + 8)) y -= 16;
+        Moves.place((int) x, (int) y);
+        Game.setFlag("U", way > 0);
+        Game.setNum("bo", way > 0 ? 0 : 2);
+        Game.setNum("bk", 17);
+        Game.setNum("bl", 0);
+        Game.setNum("bm", 0);
+        Game.run("l", 22);
+        Game.run("X");
+        return true;
+    }
 
     /** At a boss who is up in the air: two webs at him, and after them feet first. */
     static void strikesUp() throws ReflectiveOperationException {
@@ -131,7 +152,10 @@ final class Combos {
             toY = y;
             target = i >= 0 && !(i == 0 && Moves.boss()) ? Moves.clockOf(i) : -1;
             Game.run("g", 7);
-        } else if (what == STING) { vy = -430; toX = 0; } else if (what == SPRAY || what == WHIP) Game.run("g", 7);
+        } else if (what == STING) { vy = -430; toX = 0; }
+        Input.jumpPressed();                                                               // an older press does not count
+        stop = 0;
+        flown = 0;
         Body.hold();
     }
 
@@ -159,6 +183,8 @@ final class Combos {
         int now = Game.num("aX", 0);
         if (now != Venom.HELD && now != 19) { move = NONE; return; }
         Body.hold();
+        if (away()) return;
+        if (stop > 0) { stop -= ms; time = before; Moves.place((int) Math.round(x), (int) Math.round(y)); return; }       // the blow: for a moment everything stands still
         double s = ms / 1000.0;
         switch (move) {
             case STING: {
@@ -182,26 +208,26 @@ final class Combos {
                 break;
             }
             case STRIKE: {
-                if (time < 130) break;
-                if (before < 130) Game.run("g", 8);
-                double p = Math.min(1, (time - 130) / (double) STRIKES);
+                if (time < SHOOTS) break;
+                if (before < SHOOTS) Game.run("g", 8);
+                double p = flown = Math.min(1, (time - SHOOTS) / (double) STRIKES);
                 if (target >= 0) { int i = Troopers.find(target); if (i >= 0 && Moves.standing(i)) { toX = Moves.placeX(i) - side * 26; Moves.waits(i, 300); } }
-                x = fromX + (toX - fromX) * p * (.4 + .6 * p);
-                y = floor - 26 * Math.sin(p * Math.PI * .8);
+                x = fromX + (toX - fromX) * p * (.35 + .65 * p);                              // slowly off the ground, then the web tears him along
+                y = floor - 22 * Math.sin(Math.min(1, p * 1.6) * Math.PI / 2) + 10 * p * p;
                 if (p < 1) break;
-                if (hurts(x + side * 26, floor, 34, 34, 50, 38)) { Game.run("x", 160); fromX = x; move = KICK; time = 240; hit = true; return; }   // off him again, turning over
+                if (hurts(x + side * 26, floor, 34, 34, 50, 38)) { Game.run("x", 180); move = OFF; time = 0; stop = STOPS; vy = -270; hit = true; break; }   // off him again, over backwards
                 lands();
                 return;
             }
             case AIR: {
-                if (time < 130) break;
-                if (before < 130) Game.run("g", 8);
+                if (time < SHOOTS) break;
+                if (before < SHOOTS) Game.run("g", 8);
                 toX = Moves.placeX(0) - side * 24;                                          // the web holds him: he pulls himself after it wherever the other one flies
                 toY = Moves.placeY(0) - 4;
-                double p = Math.min(1, (time - 130) / (150 + Math.hypot(toX - fromX, toY - fromY) * 1.5));
+                double p = flown = Math.min(1, (time - SHOOTS) / (170 + Math.hypot(toX - fromX, toY - fromY) * 1.5));
                 if (lost) { toX = x; toY = y; p = 1; }
-                x = fromX + (toX - fromX) * p * (.5 + .5 * p);
-                y = fromY + (toY - fromY) * p * (.5 + .5 * p);
+                x = fromX + (toX - fromX) * p * (.35 + .65 * p);
+                y = fromY + (toY - fromY) * p * (.35 + .65 * p);
                 if (p < 1) break;
                 if (lost) { falls(); return; }                                               // he was faster
                 Air.mark((int) x + side * 20, (int) y - 26);
@@ -210,7 +236,8 @@ final class Combos {
                 Game.run("p", 45);
                 move = OFF;
                 time = 0;
-                vy = -250;
+                stop = STOPS;
+                vy = -290;
                 break;
             }
             case OFF: {
@@ -221,15 +248,11 @@ final class Combos {
                 if (ground > 0 && to >= ground) { floor = ground; lands(); return; }
                 y = to;
                 vy += 900 * s;
-                if (time > 620) { falls(); return; }
+                if (time > 640) { falls(); return; }
                 break;
             }
             case MOST: { storm(ms, before); if (move == NONE) return; break; }
-            case SPRAY: if (time > 760) { done(); return; } break;
-            case WHIP:
-                if (before < 640 && time >= 640) { int at = (int) fromX - side * 92; if (Moves.ground(at, floor)) Moves.dust(at, floor); Game.run("g", 9); Game.run("x", 160); hurts(at, floor, 34, 20, 40, 38); Fury.face(-side); }
-                if (time > 860) { side = -side; done(); return; }
-                break;
+
             default: break;
         }
         Moves.place((int) Math.round(x), (int) Math.round(y));
@@ -289,6 +312,27 @@ final class Combos {
 
     // ---- what is seen ------------------------------------------------------------------------------------------
 
+    private static int stop;
+    private static double flown;
+
+    /** Behind the web that pulls him: first he pushes himself off, then he lies in the air, and at the end both legs come forward. */
+    private static void flight(Graphics g, int px, int feet, double far, double high, double lean) {
+        boolean legs = flown > .72;
+        int picture = legs ? Sprite.of(LEGS, (flown - .72) * 400) : Sprite.of(FLIGHT, time - SHOOTS);
+        double turn = side * (legs ? lean * .7 : picture == 130 ? lean + .34 : lean * .5), dx = Math.cos(lean) * side, dy = Math.sin(lean);
+        for (int n = 3; n > 0; n--) { double back = n * 17 * Math.min(1, flown * 2.5); if (back > 4) Sprite.ghost(g, Sprite.HIM, picture, px - dx * back, feet - 26 - dy * back, side, turn); }
+        double hx = (legs ? 4 : 24) * dx + (legs ? -10 * dy : 0), hy = (legs ? -30 : -28) + (legs ? 0 : 24 * dy);
+        if (flown < .9) for (int i = 0; i < 2; i++) Webs.string(g, (int) (px + hx), (int) (feet + hy) + i * 4, (int) far, (int) high - 4 + i * 9);
+        Sprite.at(g, Sprite.HIM, picture, px, feet - 26, side, turn);
+    }
+
+    /** Low on the ground, one hand after the other: two webs. */
+    private static void throwsTwo(Graphics g, int px, int feet, double far, double high) {
+        Sprite.stands(g, Sprite.HIM, time < 45 ? 105 : time < 90 ? 106 : 107, px, feet, side);
+        Webs.shot(g, px + side * 28, feet - 22, (int) far, (int) high - 4, time / 110.0);
+        if (time > 35) Webs.shot(g, px + side * 26, feet - 18, (int) far, (int) high + 5, (time - 35) / 95.0);
+    }
+
     private static void lines(Graphics g, int px, int py, double dx, double dy, int colour) {
         g.setColor(colour);
         for (int i = -2; i <= 2; i++) { int off = i * 9 + (time / 30 + i * 5) % 4; g.drawLine((int) (px - dx * .35), (int) (py + off - dy * .35), (int) (px - dx * (.75 + (i & 1) * .3)), (int) (py + off - dy * (.75 + (i & 1) * .3))); }
@@ -296,6 +340,7 @@ final class Combos {
 
     static void draw(Graphics g, int left, int top) {
         int px = Game.num("bb", 0) - left, feet = Game.num("bc", 0) - top;
+        try { if (!Art.gone()) return; } catch (ReflectiveOperationException | RuntimeException e) { return; }      // the game shows him itself: never two of them
         switch (move) {
             case STING: {
                 double in = time < 110 ? time / 110.0 : 1, up = time < 110 ? 0 : Math.min(1, (time - 110) / 70.0), open = Math.max(0, Math.min(1, (time - 380) / 160.0));
@@ -307,30 +352,23 @@ final class Combos {
             case AIR: {
                 double far = 0, high = 0;
                 try { far = Moves.placeX(0) - left; high = Moves.placeY(0) - 34 - top; } catch (ReflectiveOperationException e) { return; }
-                if (time < 130) { Body.shoots(g, px, feet, side, time, far, high, time / 130.0); break; }
-                double lean = Math.atan2(toY - fromY, Math.abs(toX - fromX) + 1);
-                double turn = side * lean * .6, hx = side * RIDES[Puppet.HAND_X], hy = RIDES[Puppet.HAND_Y] + 24;
-                Webs.string(g, (int) (px + hx * Math.cos(turn) - hy * Math.sin(turn)), (int) (feet - 24 + hx * Math.sin(turn) + hy * Math.cos(turn)), (int) far, (int) high);
-                Body.turned(g, RIDES, px, feet - 24, 0, -24, side, turn, 229, 116);
+                if (time < SHOOTS) { throwsTwo(g, px, feet, far, high); break; }
+                flight(g, px, feet, far, high, Math.atan2(toY - fromY, Math.abs(toX - fromX) + 1));
                 break;
             }
             case OFF:
+                if (stop > 0) Sprite.at(g, Sprite.HIM, 126, px, feet - 26, side, 0);
+                else Sprite.at(g, Sprite.HIM, Sprite.of(Flips.BACK, time), px, feet - 26, side, 0);
+                break;
             case KICK: {
-                double p = Math.min(1, time / 620.0), open = p < .16 ? soft(p / .16) : p < .4 ? 1 : 1 - soft((p - .4) / .15), end = Math.max(0, (p - .8) / .2);
-                Body.turned(g, p < .8 ? mix(BALL, HEELS, open) : mix(BALL, STANDS, soft(end)), px, feet - 24, 0, -24, side, -side * soft(p) * Math.PI * 2, 229, 116);
+                int picture = Sprite.of(KICKS, time);
+                if (picture == 190 || picture == 189 || picture == 80) Sprite.stands(g, Sprite.HIM, picture, px, feet, side); else Sprite.at(g, Sprite.HIM, picture, px, feet - 26, side, 0);
                 break;
             }
-            case STRIKE: {
-                double out = Math.min(1, time / 130.0);
-                if (time < 130) {
-                    double sx = toX - left + side * 20, sy = floor - top - 30;
-                    Body.shoots(g, px, feet, side, time, sx, sy, out);
-                } else {
-                    lines(g, px, feet - 26, side * 70, 0, black ? Goo.SHINE : 0xE8F0FF);
-                    Body.turned(g, mix(BALL, FEET, soft((time - 130) / 120.0)), px, feet - 24, 0, -24, side, side * .12, 229, 116);
-                }
+            case STRIKE:
+                if (time < SHOOTS) throwsTwo(g, px, feet, toX - left + side * 20, floor - top - 30);
+                else flight(g, px, feet, toX - left + side * 20, floor - top - 30, 0);
                 break;
-            }
             case MOST: {
                 int n = time / PASS, t = time - PASSES * PASS;
                 if (n < PASSES) {
@@ -342,22 +380,6 @@ final class Combos {
                 } else if (t < 260) Body.turned(g, mix(BALL, DROP, soft((t - 150) / 110.0)), px, feet - 24, 0, -24, side, -side * soft(Math.min(1, t / 230.0)) * Math.PI * 2, 229, 116);
                 else if (t < 400) { lines(g, px, feet - 20, 0, 80, black ? Goo.SHINE : 0xFFFFFF); Puppet.draw(g, DROP, px, feet, side, 229, 116, true, true); }
                 else { double w = Math.sin(t / 110.0) * 1.4; double[] v = mix(TIRES, STANDS, soft((t - 400 - TIRED + 160) / 160.0)); v[Puppet.CHEST] += w; v[Puppet.HIPS_Y] += w * .4; Puppet.draw(g, v, px, feet, side, 229, 116, true, true); }
-                break;
-            }
-            case SPRAY: {
-                double end = side * 170;
-                try { end = Body.inside(fromX, floor - 26, fromX + side * 170, 6) - fromX; } catch (ReflectiveOperationException e) { /* as far as it goes */ }
-                Body.balls(g, px, feet, side, time, px + end, feet - 34, 110, 160, 5);
-                break;
-            }
-            case WHIP: {                                                                       // a long web, over his head, and down behind him
-                double p = soft((time - 130) / 510.0), a = p * Math.PI, far = 92;
-                double tx = px + side * Math.cos(a) * far, ty = feet - 24 - Math.sin(a) * 74 + (p >= 1 ? 20 : 0);
-                int[] hand = Body.swings(g, px, feet, tx - px, Math.min(-18, ty - feet), Math.min(1, Math.max(0, time - 100) / 200.0), false);
-                if (time < 130) { Webs.shot(g, hand[0], hand[1], (int) tx, (int) ty, time / 130.0); break; }
-                Webs.string(g, hand[0], hand[1], (int) tx, (int) ty);
-                Webs.put(g, Webs.BALL, tx, ty, p >= 1 ? 1.2 : 1.7, a);
-                if (p >= 1) Webs.put(g, Webs.NET, tx, feet - 3, 1.2, .95, 0);
                 break;
             }
             default: break;

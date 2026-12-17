@@ -12,7 +12,8 @@ import javax.microedition.lcdui.Graphics;
  * reach of his arms and legs. The last one is a blow into the ground that throws them off.
  *
  * Spike burst: Up and the takedown button. A web catches everyone near, pulls them all to him, and black
- * spikes shoot out of his body, through them.
+ * spikes shoot out of his body, through them. When they stand around him already nobody is pulled: the spikes come at
+ * once, out of his body and out of the ground under their feet, through all of them.
  */
 final class Fury {
     private Fury() { }
@@ -42,13 +43,34 @@ final class Fury {
         y = Game.num("bc", 0);
         boolean full = rage >= FULL;
         if (full && within(150) > 0) Prompts.offer("Rage", Game.flag("U", false) ? Prompts.RIGHT : Prompts.LEFT, Prompts.FINISH);
-        if (Spikes.ready() && targets().size() > 0) Prompts.offer("Spike burst", Prompts.UP, Prompts.FINISH);
+        if (Spikes.ready() && targets().size() > 0) Prompts.offer(around().size() > 1 ? "Spikes all around" : "Spike burst", Prompts.UP, Prompts.FINISH);
         if (!Buttons.finisher) return;
         if (full && Moves.way() != 0) begin(RAGE);
         else if (Spikes.ready() && Input.upHeld() && !targets().isEmpty()) {
+            List<Integer> close = around();
             begin(BURST);
             Spikes.used();
             Fair.cost(50);
+            thorns = close.size() > 1;
+            if (thorns) {                                                                  // they are here already
+                for (int i : close) caught.add(new int[] {i, Moves.placeX(i), Moves.placeY(i), Moves.placeX(i)});
+                time = PULLED - BENDS;
+                grow();
+                java.util.Random r = new java.util.Random();
+                for (int at = -REACHES; at <= REACHES; at += 13 + r.nextInt(8)) {
+                    if (Math.abs(at) < 16 || !Moves.ground(x + at, y) || !Moves.open(x, x + at, y)) continue;
+                    Goo s = new Goo(x + at, y + 1, 90 - at * .12 + r.nextInt(17) - 8, 26 + r.nextInt(34), 7 + r.nextInt(5));
+                    s.wait = Math.abs(at);                                                   // it runs outwards through the ground
+                    spikes.add(s);
+                }
+                for (int[] c : caught) for (int n = -1; n <= 1; n += 2) {
+                    Goo s = new Goo(c[1] + n * 7, y + 1, 90 - n * 9, 56 + r.nextInt(14), 10);
+                    s.wait = Math.abs(c[1] - x) / 2;
+                    spikes.add(s);
+                }
+                Game.run("g", 8);
+                return;
+            }
             for (int i : targets()) caught.add(new int[] {i, Moves.placeX(i), Moves.placeY(i), 0});
             int[] side = {0, 0};
             caught.sort((a, b) -> Math.abs(a[1] - x) - Math.abs(b[1] - x));
@@ -154,7 +176,6 @@ final class Fury {
             if (i == 0 && Moves.boss()) { if (last || struck % 4 == 2) Game.run("p", last ? 40 : 15); continue; }
             Moves.beat(i, way, last ? 70 : 24, last);
         }
-        Blood.soak(1);
     }
 
     // ---- the spikes out of his body --------------------------------------------------------------------
@@ -178,6 +199,17 @@ final class Fury {
         }
     }
 
+    private static final int REACHES = 104, BENDS = 190;
+    private static boolean thorns;
+
+    /** Those who stand so near that nobody has to be pulled. */
+    private static List<Integer> around() throws ReflectiveOperationException {
+        List<Integer> all = new ArrayList<>();
+        for (int i = Moves.boss() ? 1 : 0; i < Moves.people() && all.size() < 8; i++)
+            if (Moves.alive(i) && !Moves.thrown(i) && Moves.standing(i) && Math.abs(Moves.placeX(i) - x) < REACHES - 12 && Math.abs(Moves.placeY(i) - y) < 26 && Moves.open(x, Moves.placeX(i), y)) all.add(i);
+        return all;
+    }
+
     private static List<Integer> targets() throws ReflectiveOperationException {
         List<Integer> all = new ArrayList<>();
         for (int i = 0; i < Moves.people() && all.size() < 8; i++)
@@ -197,7 +229,7 @@ final class Fury {
         boolean here = Game.num("aX", 0) == Venom.HELD;
         if (here) {
             Moves.noWeb();
-            if (time < PULLED) Moves.pose(time < OUT ? 18 : 59, 0); else Moves.pose(78, (time - PULLED) / 110 % 4);
+            if (time < PULLED) { if (thorns) Moves.pose(40, 0); else Moves.pose(time < OUT ? 18 : 59, 0); } else Moves.pose(78, (time - PULLED) / 110 % 4);
             Moves.place(x, y);
         }
         if (was < OUT && time >= OUT) for (int[] c : caught) if (Moves.alive(c[0])) Game.run("e", c[0], 17);
@@ -212,7 +244,7 @@ final class Fury {
             if (Moves.boss() && Math.abs(Moves.placeX(0) - x) < 70 && Venom.stabbed(0, y, 40)) Game.run("p", 40);
         }
         for (int[] c : caught) {
-            if (time < OUT || time >= HOLD) continue;
+            if (time < OUT || time >= HOLD || thorns && time < PULLED) continue;
             double part = Math.min(1, (time - OUT) / (double) (PULLED - OUT));
             part *= part;
             int ex = (int) Math.round(c[1] + (c[3] - c[1]) * part), ey = (int) Math.round(c[2] + (y - c[2]) * part);
@@ -248,6 +280,7 @@ final class Fury {
         if (move != BURST) return;
         int hx = x - left, hy = y - top - 32;
         if (time < PULLED) {
+            if (thorns) { double in = 1 - (PULLED - time) / (double) BENDS; for (int i = 0; i < 9; i++) { int at = (i - 4) * 9; g.setColor(i % 2 == 0 ? Goo.DARK : Goo.RIM); g.fillRect(x - left + (int) (at * in), y - top - 1 - i % 3, 6, 2 + i % 3); } return; }
             for (int[] c : new ArrayList<>(caught)) {
                 try {
                     int way = c[1] >= x ? 1 : -1, sx = hx + way * 14, tx = Moves.placeX(c[0]) - left - way * 6, ty = Moves.placeY(c[0]) - top - 30, part = Math.min(OUT, time);

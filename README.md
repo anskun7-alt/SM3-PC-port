@@ -15,7 +15,7 @@ The project is free and takes no money.
 
 ## Download
 
-Get `SM3-1.6-windows.zip` from the [Releases](../../releases) page, unzip it and start
+Get `SM3-1.7-windows.zip` from the [Releases](../../releases) page, unzip it and start
 `SM3.exe`. Nothing has to be installed.
 
 1. Press **Choose game file...** and pick your own game `.jar`. The choice is remembered.
@@ -60,19 +60,19 @@ moves can be done now, with the buttons.
 
 | | |
 |---|---|
-| Combos | A A D web in the face, A A A D to the next wall, A A A A D over the head |
-| Send it back | The spider-sense warns of rockets and bombs; D webs them and returns them to the sender |
-| Both suits | Suplex (E), leg sweep (Down + E), throw a bench or crate (E beside it), ground slam (in the air, Down + D), throw at them, throw back |
-| Red suit: ties them up | Web blast (full WEB bar, Up + E), cocoon, web to the wall, ceiling takedown, hang from a street lamp |
-| Black suit: hits hard | Venom spikes (in the air, D and E together), spike burst (Up + E), both with a full SPIKES bar, rage (full bar, Left or Right + E), ground pound, smash and web to the wall, ceiling smash |
+| Combos | Spider sting, flip kick, web volley, web whip, maximum spider; they work with nobody near too |
+| Send it back | The spider-sense warns of rockets and bombs; D webs them and returns them to the sender. On a wall or a ceiling he leaps clear |
+| Both suits | Suplex (E), leg sweep (Down + E), throw a bench or crate (E beside it), ground slam (in the air, Down + D), web strike (towards him + E), web a big man's feet (Down + D), let yourself down from a ceiling (Down + D) |
+| Red suit: ties them up | Web yank, two at once, the spider-sense counter, over his back, web blast (full WEB bar, Up + E), web up, web to the wall, hang from a street lamp |
+| Black suit: hits hard | Venom spikes (in the air, D and E together), spike burst (Up + E), both with a full SPIKES bar, spikes all around, rage (full bar, Left or Right + E), ground pound, smash and web to the wall, ceiling smash |
 | Keeping it fair | Strong moves need a full bar or cost health, repeated throws are blocked, some men tear the web, witnesses call the others |
 | Gang leaders | Some levels have a leader with his own health bar |
 | Bosses | The Goblin, Sandman and Venom have new moves and weak points, and there is a last fight against all three |
 | After a boss | He dances |
 
-The black suit's moves show a little blood, and his own suit gets some after many punches; the suit soaks it up again after a while.
+The black suit's moves show a little blood on the ground, never on him.
 Settings > Display > Blood switches it off. The game decides which suit he wears in each level;
-once the game is finished you can choose.
+once the story is finished Q changes it at any time.
 
 ![The ground slam](docs/screenshots/slam.jpg)
 ![An enemy hanging from a street lamp](docs/screenshots/lamp.jpg)
@@ -111,7 +111,8 @@ Your game file is never changed: the fixes are applied in memory while it runs.
 | S or Space | jump, swing, jump off a wall |
 | A or Enter | punch; OK in menus |
 | D | web and the web moves; in menus the word at the bottom left (Select, Skip, Play) |
-| E | takedowns and the special moves of the black suit |
+| E | takedowns and the special moves |
+| Q | changes the suit, when the story is finished |
 | Esc | pause; Back in menus |
 | F11 | full screen |
 | F12 | save a picture of the screen |
@@ -138,6 +139,7 @@ Each version has its own branch: `web-1`, then `web-2`, and so on.
 | `web-3` | 1.4, a red and a black set of moves, new health strip |
 | `web-4` | 1.5, hands, webs and takedowns on their own buttons, combos, rockets, venom moves |
 | `web-5` | 1.6, suplex, web blast, leg sweep, throwing benches and crates, boss fights with new moves, gang leaders, alarms, a price for strong moves |
+| `web-6` | 1.7, red suit moves from the films, suit change with Q, perch, web on the feet, a moving Goblin and a one-minute bomb, defeated enemies stay |
 
 ## Building
 

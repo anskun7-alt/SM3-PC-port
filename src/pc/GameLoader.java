@@ -90,6 +90,7 @@ public final class GameLoader extends ClassLoader {
     private byte[] patch(String className, byte[] bytes) {
         if (width != ORIGINAL_WIDTH) bytes = widen(className, bytes);
         if (className.equals("a")) shortBar(bytes);
+        if (className.equals("e")) bytes = patchCrowd(bytes);
         return className.equals("c") ? patchPeople(patchSleep(bytes)) : bytes;
     }
 
@@ -377,6 +378,64 @@ public final class GameLoader extends ClassLoader {
             return out;
         } catch (RuntimeException e) {
             Home.log("people: their pictures are not put together as expected - left as it is", e);
+            return b;
+        }
+    }
+
+    /**
+     * Two changes in the game's main class. It drew every enemy over Spider-Man, so a big one hid him completely:
+     * where it draws him and where it draws the enemies it now asks {@link Troopers#hero} and {@link Troopers#crowd},
+     * which put him in front. And in the black suit, with little strength left, nobody stayed in his web for even a
+     * moment: that rule is gone.
+     */
+    private static byte[] patchCrowd(byte[] b) {
+        try {
+            int count = u2(b, 8);
+            String[] text = new String[count];
+            int[] at = new int[count];
+            int end = pool(b, text, at), him = 0, them = 0;
+            String type = "(Ljavax/microedition/lcdui/Graphics;)V";
+            for (int i = 1; i < count; i++) {
+                if (at[i] == 0 || (b[at[i]] & 0xFF) != 10) continue;
+                int cls = u2(b, at[i] + 1), nameType = u2(b, at[i] + 3);
+                if (!"e".equals(text[u2(b, at[cls] + 1)]) || !type.equals(text[u2(b, at[nameType] + 3)])) continue;
+                String name = text[u2(b, at[nameType] + 1)];
+                if (name.equals("q")) him = i; else if (name.equals("w")) them = i;
+            }
+            Map<String, Integer> code = codeOffsets(b);
+            Integer draws = code.get("A" + type), lives = code.get("f(I)Z");
+            if (him == 0 || them == 0 || draws == null || count + 9 > 0xFFFF) throw new IllegalStateException("no such routine");
+            ByteArrayOutputStream add = new ByteArrayOutputStream();
+            text(add, "pc/Troopers");                                                          // count
+            add.write(7); two(add, count);                                                     // count + 1: the class
+            text(add, "(Ljava/lang/Object;Ljavax/microedition/lcdui/Graphics;)V");              // count + 2
+            text(add, "hero");                                                                 // count + 3
+            add.write(12); two(add, count + 3); two(add, count + 2);                           // count + 4
+            add.write(10); two(add, count + 1); two(add, count + 4);                           // count + 5: Troopers.hero
+            text(add, "crowd");                                                                // count + 6
+            add.write(12); two(add, count + 6); two(add, count + 2);                           // count + 7
+            add.write(10); two(add, count + 1); two(add, count + 7);                           // count + 8: Troopers.crowd
+            byte[] extra = add.toByteArray(), out = new byte[b.length + extra.length];
+            System.arraycopy(b, 0, out, 0, end);
+            System.arraycopy(extra, 0, out, end, extra.length);
+            System.arraycopy(b, end, out, end + extra.length, b.length - end);
+            put2(out, 8, count + 9);
+            int from = draws + extra.length, length = (u2(b, draws - 4) << 16) | u2(b, draws - 2), changed = 0;
+            for (int i = from; i + 4 < from + length; i++) {                                   // aload_0, aload_1, invokespecial
+                if ((out[i] & 0xFF) != 0x2A || (out[i + 1] & 0xFF) != 0x2B || (out[i + 2] & 0xFF) != 0xB7) continue;
+                int which = u2(out, i + 3);
+                if (which != him && which != them) continue;
+                out[i + 2] = (byte) 0xB8;
+                put2(out, i + 3, which == him ? count + 5 : count + 8);
+                changed++;
+            }
+            if (changed != 4) throw new IllegalStateException(changed + " places instead of 4");
+            int weak = lives == null ? -1 : lives + extra.length + 3152;                       // "less than 256 of his own strength"
+            if (weak > 0 && weak + 2 < out.length && (out[weak] & 0xFF) == PUSH && u2(out, weak + 1) == 256) put2(out, weak + 1, 0xFFFF);
+            else Home.log("webs: the rule for a weak black suit was not found - left as it is");
+            return out;
+        } catch (RuntimeException e) {
+            Home.log("people: they are not drawn one after the other as expected - left as it is", e);
             return b;
         }
     }

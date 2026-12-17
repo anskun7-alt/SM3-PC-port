@@ -61,7 +61,7 @@ public final class Moves {
     private static Field tiles, mapWidth, enemies, enemyX, enemyY, enemyDoing, enemyMood, enemyFacing, enemyHealth, enemyFull, enemyKind, enemyClock, enemyWebbed, enemyWait, looks, decoration, decorationX, decorationY;
 
     /** Is a move of ours going on? (The repairs then leave the buttons alone.) */
-    static boolean busy() { return phase != NONE || Sense.busy() || Venom.busy() || Fury.busy() || Dance.busy() || Air.busy() || Suplex.busy() || Hurl.busy() || Blast.busy() || Body.busy() || Whirl.busy() || Foes.busy() || Disarm.busy() || Bosses.busy() || hauling > 0 || spraying > 0 || tied >= 0 || wrapping >= 0; }
+    static boolean busy() { return phase != NONE || Sense.busy() || Venom.busy() || Fury.busy() || Dance.busy() || Air.busy() || Suplex.busy() || Hurl.busy() || Blast.busy() || Body.busy() || Whirl.busy() || Foes.busy() || Disarm.busy() || Bosses.busy() || hauling > 0 || spraying > 0 || tied >= 0 || wrapping >= 0 || grabbed >= 0 || gripped >= 0 || Perch.busy() || Flips.busy() || Roots.busy() || Combos.busy() || Gentle.busy(); }
 
     /** Is he wearing the black suit? */
     static boolean black() { return Game.flag("ap", false); }
@@ -73,6 +73,8 @@ public final class Moves {
         try {
             if (canvas != Game.canvas()) { phase = NONE; find(); }
             if (missing) return;
+            Object list = enemyX.get(null);
+            if (list != started && list != Troopers.people() || list == null) { started = list; forget(); afresh(); }       // another level, or this one again: nothing of the last one stays, not even during the talk
             if (Game.num("U", 0) != 0) return;                                            // a talk box: everything waits
             if (tiles.get(null) == null || enemyX.get(null) == null || enemyY.get(null) == null || enemyHealth.get(null) == null) { forget(); return; }   // between two levels
             int ms = took.getInt(canvas);
@@ -82,12 +84,18 @@ public final class Moves {
                     enemies.getInt(null), Game.flag("E", false) ? 1 : 0, !busy() && smashing < 0);
             if (sinceHit < 10_000) sinceHit += ms;
             boolean scene = Game.flag("aP", false);
+            Suit.step(ms);
+            if (Suit.busy()) return;
             if (!Options.moves || scene) {                                                // a story scene, or the game's own moves only
                 forget();
                 if (scene) Buttons.clear(); else Buttons.finish(canvas, clocks, keysPressed, true);
                 return;
             }
+            boolean before = carries();
+            if (rest > 0) { rest -= ms; if (!Sense.danger()) Buttons.hush(); }
             play(ms);
+            if (before && !carries()) { rest = REST; Buttons.hush(); }
+            Bodies.step(ms, carries());
             Buttons.finish(canvas, clocks, keysPressed, !busy() && target < 0 && smashing < 0);
         } catch (RuntimeException e) {                                                    // one stumble ends the move, not all of them for good
             forget();
@@ -102,9 +110,45 @@ public final class Moves {
 
     private static int faults;
 
+    /** One move after the other: what was pressed while one was going on does not start the next, and between two of them he stands for a moment. */
+    private static final int REST = 170;
+    private static int rest;
+
+    /** Is one of the great moves going on, in which he may have someone on his web? (Not the quick blows in the air.) */
+    private static boolean carries() { return smashing >= 0 || pounded >= 0 || target >= 0 || busy() && !Air.busy(); }
+
+    private static Object started;
+
+    /** Everything that outlives a move but not the level: what lies, hangs, flies and sticks there, and who is counted. */
+    private static void afresh() {
+        hung.clear();
+        hungIn = null;
+        hauled = sprayed = null;
+        target = pounded = -1;
+        showPound = showCombo = false;
+        energyFor = rest = 0;
+        sinceHit = 10_000;
+        Bosses.afresh();
+        Chiefs.nobody();
+        Blood.afresh();
+        Disarm.afresh();
+        Hurl.afresh();
+        Roots.afresh();
+        Gentle.afresh();
+        Bodies.afresh();
+        Air.afresh();
+        Suit.afresh();
+        Buttons.clear();
+    }
+
     private static void forget() {
         phase = NONE;
-        tied = wrapping = smashing = -1;
+        tied = wrapping = smashing = grabbed = gripped = -1;
+        throwing = false;
+        Perch.clear();
+        Flips.clear();
+        Roots.clear();
+        Combos.clear(); Gentle.clear();
         Sense.clear();
         Venom.clear();
         Fury.clear();
@@ -132,8 +176,11 @@ public final class Moves {
             holdDown = false;
             Troopers.step();
             Rockets.step(ms);
+            Bombs.step(ms);
             Chiefs.step(ms, !busy());
             Alarm.step(ms);
+            Roots.hold(ms);
+            Gentle.hold(ms);
             Fair.step(ms);
             Foes.step(ms);
             Bosses.step(ms, !busy());
@@ -146,6 +193,10 @@ public final class Moves {
             if (Sense.busy()) { throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             if (Body.busy()) { Body.step(ms); if (Hurl.drawing()) Hurl.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             energy();
+            if (Roots.busy()) { Roots.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
+            if (Gentle.busy()) { Gentle.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
+            if (Combos.busy()) { Combos.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
+            if (Flips.busy()) { Flips.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             if (Suplex.busy() || Air.busy()) { if (Air.busy()) Air.step(ms, false); else Suplex.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             if (Venom.busy() || Fury.busy()) { if (Venom.busy()) Venom.step(ms, false); else Fury.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             if (Blast.busy()) { Blast.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
@@ -154,11 +205,19 @@ public final class Moves {
             if (Disarm.busy()) { Disarm.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             if (Whirl.busy()) { Whirl.step(ms); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             if (spraying > 0) { spray(ms); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
+            if (Perch.busy()) { Perch.step(ms, false); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
+            if (grabbed >= 0) { pulledDown(ms); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
+            if (gripped >= 0) { grips(ms); throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             ceiling(ms);
-            if (hauling > 0) { throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
+            if (hauling > 0 || grabbed >= 0) { throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             if (smashing >= 0) smash(ms);
+            if (target < 0 && smashing < 0) Perch.step(ms, true);
+            if (Perch.busy()) { throwSide = 0; showPound = false; lastDoing = Game.num("aX", 0); return; }
             if (wrapping >= 0) { wrap(ms); lastDoing = Game.num("aX", 0); return; }
+            if (phase == NONE && tied < 0 && target < 0 && smashing < 0) Roots.step(ms, true);
+            if (Roots.busy()) return;
             if (phase == NONE && tied < 0) combo();
+            if (Combos.busy()) return;
             if (phase == NONE) wallWeb(ms);
             if (phase == NONE && tied < 0) pound();
             boolean free = phase == NONE && tied < 0 && target < 0 && smashing < 0 && wrapping < 0;
@@ -172,9 +231,15 @@ public final class Moves {
             if (Disarm.busy()) return;
             Blast.step(ms, free);
             if (Blast.busy()) return;
+            Gentle.step(ms, free);
+            if (Gentle.busy()) return;
+            Combos.step(ms, free);
+            if (Combos.busy()) return;
             Suplex.step(ms, free);
             Air.step(ms, free && !Suplex.busy());
             if (Suplex.busy() || Air.busy()) return;
+            Flips.step(ms, free);
+            if (Flips.busy()) return;
             Hurl.step(Hurl.drawing() ? 0 : ms, free && !Hurl.drawing() && pounded < 0 && !showPound && dazed() < 0);
             if (Hurl.busy()) return;
             if (pounded >= 0) lie(ms);
@@ -207,7 +272,7 @@ public final class Moves {
     // ---- what Buttons and Sense ask ------------------------------------------------------------------
 
     /** The picture for the button of the web moves: the web button, or the phone's one button. */
-    static int finishButton() { return Input.padShown() ? Prompts.FINISH : webButton(); }
+    static int finishButton() { return Input.ownWeb() ? Prompts.FINISH : webButton(); }
     /** With the phone's keys: was the one action button pressed? It is then used up. */
     static boolean actionPressed() throws ReflectiveOperationException {
         if (!Game.flag("q", false) && (keysPressed.getInt(canvas) & ACTION_BIT) == 0) return false;
@@ -251,7 +316,6 @@ public final class Moves {
     static void fall(int i, int way) throws ReflectiveOperationException {
         ((short[]) enemyFacing.get(null))[i] = (short) (way > 0 ? 2 : 0);
         Game.run("e", i, 38);
-        Blood.soak(1);
     }
 
     /** ... hangs there ... */
@@ -307,7 +371,7 @@ public final class Moves {
         ((short[]) enemyX.get(null))[i] = (short) x;
         ((short[]) enemyY.get(null))[i] = (short) y;
         Game.run("e", i, 25);
-        Game.run("g", i, Math.max(1, ((short[]) enemyFull.get(null))[i] * (Chiefs.is(i) ? 15 : kind(i) == 2 ? 45 : 60) / 100));
+        Game.run("g", i, Math.max(1, ((short[]) enemyFull.get(null))[i] * (Chiefs.is(i) ? 20 : kind(i) == 2 ? 40 : 60) / 100));
     }
 
     /** Someone a web holds: not a boss, not one the story needs. */
@@ -421,6 +485,7 @@ public final class Moves {
     static Object round() { return Troopers.people(); }
     static int full(int i) throws ReflectiveOperationException { return ((short[]) enemyFull.get(null))[i]; }
     static int mood(int i) throws ReflectiveOperationException { return ((byte[]) enemyMood.get(null))[i]; }
+    static void waitsAtLeast(int i, int ms) throws ReflectiveOperationException { short[] w = (short[]) enemyWait.get(null); if (w[i] < ms) w[i] = (short) ms; }
     static void waits(int i, int ms) throws ReflectiveOperationException { ((short[]) enemyWait.get(null))[i] = (short) ms; }
     static int kind(int i) throws ReflectiveOperationException { return ((byte[]) enemyKind.get(null))[i]; }
     static int doing(int i) throws ReflectiveOperationException { return ((byte[]) enemyDoing.get(null))[i]; }
@@ -462,7 +527,13 @@ public final class Moves {
             nearest = far;
             enemy = i;
         }
-        if (enemy < 0) return;
+        if (enemy < 0) {                                                                  // nobody to do it to: he shows it
+            if (hits < 3 || boss() && far(0) < 90) return;
+            Prompts.offer(hits == 3 ? "Web volley" : "Web whip", Prompts.WEB);
+            if (!Buttons.web || !Buttons.landed()) return;
+            Combos.alone(hits);
+            return;
+        }
         if (hits == 2 && !black() && dazed() >= 0) return;                                // he is dazed already: the web goes all around him
         showCombo = true;
         if (!Buttons.web) {
@@ -672,7 +743,6 @@ public final class Moves {
             Game.run("e", i, 25);                                                         // he bounces once and stays down
             Game.run("g", i, strong ? 80 : Math.max(80, health[i]));
             Blood.splash(ex[i], poundY - 10, 0, 18, poundY);
-            Blood.soak(4);
         }
         for (int i = first; i < count && i < ex.length; i++) {
             if (i == pounded) continue;
@@ -682,7 +752,6 @@ public final class Moves {
             Game.run("e", i, 38);
             Game.run("g", i, 60);
             Blood.splash(ex[i], ey[i] - 30, ex[i] >= x ? 1 : -1, 7, ey[i]);
-            Blood.soak(1);
         }
     }
 
@@ -741,7 +810,11 @@ public final class Moves {
         poundSide = side;
         poundX = ex;
         poundY = ey;
-        if (!black()) return strong(i) ? -1 : i;                                          // the red suit wraps him up: no room needed
+        if (!black()) return i;                                                           // the red suit wraps him up: no room needed
+        if (!Fair.low(i)) {                                                               // he has too much strength left: he would not stay there for it
+            if (Buttons.finisher && downHeld()) { Buttons.used(); Alarm.say(i, "NOT YET!"); }
+            return -1;
+        }
         int past = PAST, high = HIGH;                                                     // less behind him when there is a wall or an edge
         while (past > 0 && !(open(x, ex + poundSide * (past + 24), y) && ground(ex + poundSide * past, y))) past -= 6;
         while (high >= 56 && !clear(ex, y - high - 50, y - 12)) high -= 6;
@@ -765,11 +838,10 @@ public final class Moves {
         showPound = enemy >= 0;
         if (enemy < 0) return;
         boolean[] blows = Game.flags("i");
-        boolean round = Input.ownWeb() && !strong(enemy) && Whirl.pays(enemy);                // Down + the web swings him round (both suits)
-        holdDown = round || black() && blows != null && blows.length > 4 && blows[4];
-        if (black() ? !Buttons.takedown() || !downHeld() : !Buttons.takedown() || way() != 0 || round && Buttons.web && downHeld()) {
+        holdDown = black() && blows != null && blows.length > 4 && blows[4];
+        if (black() ? !Buttons.finisher || !downHeld() : !Buttons.finisher || way() != 0 || downHeld()) {
             if (black()) Prompts.offer("Ground pound", Prompts.DOWN, finishButton());
-            else if (!showCombo) Prompts.offer("Web him down", finishButton());
+            else if (!showCombo && !strong(enemy)) Prompts.offer("Web him down", finishButton());
             return;
         }
         Buttons.used();
@@ -801,10 +873,10 @@ public final class Moves {
 
     private static int wrapping = -1, wrapTime, wrapX, wrapY;
     private static boolean wrapped;
-    private static final int ROUND = 270, ROUNDS = 4;                                      // four webs, one after the other, until he is wrapped up
+    private static final int ROUND = 170, ROUNDS = 6, BALL = 100;                                      // four webs, one after the other, until he is wrapped up
 
     /** The big ones must be worn down before they can be webbed for good. */
-    private static boolean strong(int i) throws ReflectiveOperationException {
+    static boolean strong(int i) throws ReflectiveOperationException {
         if (Chiefs.is(i)) return Chiefs.strong(i);
         return ((byte[]) enemyKind.get(null))[i] == 2 && ((short[]) enemyHealth.get(null))[i] * 2 > ((short[]) enemyFull.get(null))[i];
     }
@@ -820,12 +892,15 @@ public final class Moves {
         if (!wrapped) {
             ((short[]) enemyWait.get(null))[i] = 3000;
             int more = ((byte[]) enemyKind.get(null))[i] == 2 ? 17 : 0;                        // his legs go, he falls on his back, and the webs hold him there
-            if (wrapTime > ROUND) Art.still(clockOf(i), (wrapTime < ROUND + 70 ? 99 : wrapTime < ROUND + 140 ? 102 : 105) + more);
+            int hit = ROUND + BALL;
+            if (wrapTime > hit) Art.still(clockOf(i), (wrapTime < hit + 80 ? 99 : wrapTime < hit + 170 ? 102 : 105) + more);
             if (wrapTime / ROUND != (wrapTime - ms) / ROUND) Game.run("g", 7);                  // one web after the other
-            if (wrapTime >= ROUND * 2 && Alarm.tears(i)) {                                  // still too strong: he tears it
+            if (wrapTime >= ROUND * 2 && (Alarm.tears(i) || strong(i))) {                   // still too strong: he tears it, but it has cost him something
                 wrapping = -1;
                 Game.run("l", 0);
                 Alarm.torn(i);
+                Game.run("e", i, 22);
+                Game.run("g", i, 30);
                 return;
             }
             if (wrapTime < ROUND * ROUNDS) return;
@@ -844,6 +919,27 @@ public final class Moves {
         if (wrapTime < ROUND * ROUNDS + 160) return;
         wrapping = -1;
         Game.run("l", 0);
+    }
+
+    /** He lies there: worn out, and the web holds him for good; or he still has his strength and gets up again. */
+    static boolean pin(int i, int way, int hard) throws ReflectiveOperationException {
+        if (strong(i)) { beat(i, way, hard, true); return false; }
+        if ((health()[i] - hard) * 2 > full(i)) { Gentle.binds(i, hard); return false; }
+        tie(i);
+        return true;
+    }
+
+    /** On the ground, in a web, for the police. */
+    static void tie(int i) throws ReflectiveOperationException {
+        Hung h = new Hung();
+        h.x = h.fromX = placeX(i);
+        h.from = h.to = placeY(i);
+        h.side = 3;
+        h.kind = kind(i);
+        h.mirrored = !looksRight(i);
+        h.time = 380;
+        keep(h, i);
+        beaten(i);
     }
 
     /** The enemy while the move goes on: dazed until his legs are hit, then up and flat on his back. */
@@ -938,7 +1034,7 @@ public final class Moves {
         if (map != hungIn) { hung.clear(); hungIn = map; target = smashing = wrapping = -1; }
         for (Hung h : hung) h.time += ms;
         int now = Game.num("aX", 0);
-        boolean pressed = Input.ownWeb() ? Buttons.takedown() : Game.flag("q", false);
+        boolean pressed = Input.ownWeb() ? Buttons.finisher : Game.flag("q", false);
         boolean under = Game.flag("R", false) && Game.flag("S", false) && (now == 0 || now == 2);
         if (hauling > 0) {                                                                // hand over hand, until he hangs and is wrapped up
             hauling -= ms;
@@ -955,7 +1051,8 @@ public final class Moves {
             int caught = target;
             target = -1;
             if (caught != below()) return;
-            if (!black()) { if (Alarm.tears(caught)) Alarm.torn(caught); else hang(caught); return; }
+            if (wary(caught)) { grab(caught); return; }                                   // he has seen it coming, or he is too strong: now he pulls
+            if (!black()) { hang(caught); return; }
             smashing = caught;
             smashTime = fall = 0;
             smashFrom = ((short[]) enemyX.get(null))[caught];
@@ -969,7 +1066,7 @@ public final class Moves {
         int enemy = below();
         if (enemy < 0) return;
         if (!pressed) {                                                                   // the button to press shows above him
-            Prompts.offer(black() ? "Ceiling smash" : "Ceiling takedown", finishButton());
+            Prompts.offer(wary(enemy) ? strong(enemy) ? "Takedown: he is strong" : "Takedown: he has seen you" : black() ? "Ceiling smash" : "Ceiling takedown", finishButton());
             return;
         }
         Buttons.used();
@@ -981,6 +1078,54 @@ public final class Moves {
         Game.run("g", 7);
     }
 
+
+    // ---- he gets hold of the web and pulls Spider-Man down ------------------------------------------------
+
+    private static final int HOLDS_IT = 330, DOWN_TO_HIM = 300;
+    private static int grabbed = -1, grabTime, grabX, grabY, grabFloor;
+
+    /** Does he look out for Spider-Man and still have his strength, or is he one of the big ones? Then he is not pulled up: he pulls. */
+    static boolean wary(int i) throws ReflectiveOperationException { return strong(i) || Alarm.alerted(i) && !Fair.low(i); }
+
+    static void grab(int i) throws ReflectiveOperationException {
+        grabbed = clockOf(i);
+        grabTime = 0;
+        haulX = Game.num("bb", 0);
+        haulY = Game.num("bc", 0);
+        int way = haulX >= placeX(i) ? 1 : -1;
+        grabFloor = placeY(i);
+        grabX = placeX(i) + way * 36;
+        if (!open(placeX(i), grabX, grabFloor) || !ground(grabX, grabFloor)) grabX = placeX(i) - way * 36;
+        if (!open(placeX(i), grabX, grabFloor) || !ground(grabX, grabFloor)) grabX = placeX(i);
+        grabY = haulY;
+        look(i, haulX >= placeX(i) ? 1 : -1);
+        Game.run("e", i, 0);
+        Alarm.say(i, strong(i) ? "COME HERE!" : "GOT YOU!");
+        Game.run("g", 9);
+    }
+
+    private static void pulledDown(int ms) throws ReflectiveOperationException {
+        grabTime += ms;
+        int i = Troopers.find(grabbed);
+        if (i < 0 || !alive(i)) { grabbed = -1; Game.setFlag("R", false); Game.run("l", 19); Game.setNum("bk", 19); return; }
+        waits(i, 3000);
+        if (doing(i) != 0) Game.run("e", i, 0);
+        if (kind(i) == 2) Art.still(grabbed, grabTime < HOLDS_IT ? 99 + grabTime / 110 % 2 : 90);
+        if (grabTime < HOLDS_IT) { if (Body.hangs()) Body.clings(haulX + grabTime / 40 % 2, haulY); else { Body.hold(); place(haulX, haulY); } return; }
+        Game.setFlag("R", false);
+        Game.setFlag("S", false);
+        Body.hold();
+        double part = Math.min(1, (grabTime - HOLDS_IT) / (double) DOWN_TO_HIM), soft = part * part;
+        grabY = (int) Math.round(haulY + 50 * Math.min(1, part * 4) + (grabFloor - haulY - 50 * Math.min(1, part * 4)) * soft);
+        place((int) Math.round(haulX + (grabX - haulX) * part), Math.min(grabFloor, grabY));
+        if (part < 1) return;
+        grabbed = -1;
+        dust(grabX, grabFloor);
+        Game.run("x", SHAKE);
+        Game.run("g", 9);
+        waits(i, 900);
+        knock(60, placeX(i));
+    }
 
     private static final int CATCH = 160, HAUL = LIFT + 420;
     private static int hauling, haulX, haulY;                                              // the red suit pulls someone up to him
@@ -1010,7 +1155,6 @@ public final class Moves {
             Game.run("x", SHAKE);
             Blood.splash(smashTo, smashTop - 46, 0, 14, smashY);
             Blood.stain(smashTo, smashTop - 52, 26, 6);
-            Blood.soak(3);
         }
         if (smashTime < PULL + AGAINST) { ey[i] = (short) (smashTop - 3); return; }
         fall += ms;
@@ -1028,17 +1172,15 @@ public final class Moves {
     private static int below() throws ReflectiveOperationException {
         int x = Game.num("bb", 0), y = Game.num("bc", 0), count = enemies.getInt(null), best = -1, level = Game.num("ak", 0);
         short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null);
-        short[] health = (short[]) enemyHealth.get(null), full = (short[]) enemyFull.get(null);
-        byte[] what = (byte[]) enemyDoing.get(null), mood = (byte[]) enemyMood.get(null), kind = (byte[]) enemyKind.get(null);
+        byte[] what = (byte[]) enemyDoing.get(null), mood = (byte[]) enemyMood.get(null);
         for (int i = Game.flag("E", false) ? 1 : 0; i < count && i < ex.length; i++) {
             int across = Math.abs(ex[i] - x), down = ey[i] - y;
             if (across > 45 || down < 75 || down > 300) continue;
             if (what[i] >= 21 && what[i] <= 43 || what[i] == 19 || mood[i] == 9) continue;
             if (level == 4 && i == 3) continue;                                           // someone the story needs
-            if (Alarm.alerted(i)) continue;                                               // he looks out for him: no surprise
-            if (kind[i] == 2 && health[i] * 2 > full[i]) continue;                        // the big ones must be worn down first
             if (!clear(ex[i], y + 12, ey[i] - 12)) continue;
-            if (best < 0 || across < Math.abs(ex[best] - x)) best = i;
+            boolean better = best < 0 || (wary(i) != wary(best) ? wary(best) : across < Math.abs(ex[best] - x));
+            if (better) best = i;
         }
         return best;
     }
@@ -1069,6 +1211,36 @@ public final class Moves {
         Game.run("g", 9);
         beaten(i);
     }
+
+    /** He was pulled up from below by the web Spider-Man came down on. */
+    static void hangUp(int i, int ceiling, int x) throws ReflectiveOperationException {
+        short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null);
+        Hung h = new Hung();
+        h.x = h.fromX = x;
+        h.ceiling = ceiling;
+        h.from = h.to = ceiling + 20;
+        h.kind = kind(i);
+        h.mirrored = !looksRight(i);
+        h.time = LIFT - 160;
+        keep(h, i);
+        beaten(i);
+    }
+
+    /** Beaten: the game would take him away now. He stays there instead, on his back, out cold. */
+    static void leave(int i) throws ReflectiveOperationException {
+        Hung h = new Hung();
+        h.x = h.fromX = placeX(i);
+        h.from = h.to = placeY(i);
+        int floor = Bodies.floor(h.x, h.from - 6);
+        if (floor > 0) h.to = floor;
+        h.side = COLD;
+        h.kind = kind(i);
+        h.mirrored = !looksRight(i);
+        put(h, i);
+        beaten(i);
+    }
+
+    private static final int COLD = 4;
 
     /** For the game he is beaten: its own last step counts him and takes him away. */
     private static void beaten(int i) throws ReflectiveOperationException {
@@ -1114,8 +1286,7 @@ public final class Moves {
     private static boolean lamp(int enemy) throws ReflectiveOperationException {
         int count = Game.num("bS", 0), best = 1000, x = ((short[]) enemyX.get(null))[enemy], y = ((short[]) enemyY.get(null))[enemy];
         short[] what = (short[]) decoration.get(null), dx = (short[]) decorationX.get(null), dy = (short[]) decorationY.get(null);
-        short[] health = (short[]) enemyHealth.get(null), full = (short[]) enemyFull.get(null);
-        if (what == null || ((byte[]) enemyKind.get(null))[enemy] == 2 && health[enemy] * 2 > full[enemy]) return false;
+        if (what == null || strong(enemy)) return false;
         for (int i = 0; i < count && i < what.length; i++) {
             if (what[i] != LAMP_HEAD) continue;
             int lx = dx[i] - 51, ly = dy[i] - 197, far = Math.abs(lx - x);
@@ -1147,11 +1318,20 @@ public final class Moves {
         throwAsked = false;
         if (tied >= 0) { throwSide = 0; tie(ms, now); return; }
         int ahead = 0;
-        if (own && now == 40 && !Game.flag("X", false) && !Game.flag("al", false)) {       // the down key was first: he crouches already
-            int low = farWebbed(8, FARTHEST);
-            if (low >= 0 && !strong(low) && Whirl.pays(low)) {
-                Prompts.offer("Swing him round", Prompts.DOWN, webButton());
-                if (asked && downHeld()) { Buttons.used(); throwSide = 0; Game.setFlag("R", false); Whirl.begin(low); return; }
+        int held = Game.num("bu", -1);
+        if (own && now == 24 && Game.flag("X", false) && !Game.flag("Z", false) && held >= 0 && held < count() && canWeb(held) && doing(held) == 17) {       // the web of the game is in his hand, and someone hangs on it
+            throwSide = 0;
+            grip(held, true);
+            return;
+        }
+        if (own && Buttons.finisher) asked = false;                                       // that is a takedown
+        if (own && now != WEB_SHOT && now <= 5 && !Game.flag("R", false) && !Game.flag("X", false) && !Game.flag("al", false)) {       // to throw someone he must have him on his web first
+            int one = farWebbed(8, FARTHEST);
+            if (one >= 0 && (others(one) || far(one) < NEAREST)) {
+                throwSide = 0;
+                Prompts.offer("Take hold of him", webButton());
+                if (asked) { Buttons.used(); grip(one, false); }
+                return;
             }
         }
         boolean ground = (now <= 5 || own && now == 12 || now == 7 || now == WEB_SHOT && lastDoing <= 5) && !Game.flag("R", false);
@@ -1160,7 +1340,7 @@ public final class Moves {
         short[] ex = (short[]) enemyX.get(null);
         if (now != WEB_SHOT) {                                                            // a dazed one right in front of him, others behind that one
             int front = farWebbed(8, NEAREST), facing = Game.flag("U", false) ? 1 : -1;
-            if (front >= 0 && facing * (ex[front] - x) > 0 && behind(ex[front], facing, FLIGHT - 60) >= 0) {
+            if (!own && front >= 0 && facing * (ex[front] - x) > 0 && behind(ex[front], facing, FLIGHT - 60) >= 0) {
                 ahead = facing;
                 if (asked && (!own || way() == facing)) { Buttons.used(); throwSide = 0; lifting = slamming = false; begin(front, facing, facing); return; }
                 Prompts.offer("Throw at them", facing > 0 ? Prompts.RIGHT : Prompts.LEFT, webButton());
@@ -1176,13 +1356,12 @@ public final class Moves {
             if (enemy < 0 || far(enemy) < NEAREST || far(enemy) > FARTHEST || strong(enemy)) return;
             Buttons.used();
             Game.run("e", enemy, 17);
-            lifting = false;
-            slamming = behind(x, way, THROW) >= 0;
+            lifting = slamming = false;
             begin(enemy, -way, way);
             return;
         }
         int where = ex[enemy] > x ? 1 : -1;
-        boolean other = behind(x, -where, THROW) >= 0;
+        boolean other = !own && behind(x, -where, THROW) >= 0;
         if (now != WEB_SHOT) {                                                            // the buttons show above him
             int to = where > 0 ? Prompts.RIGHT : Prompts.LEFT, back = where > 0 ? Prompts.LEFT : Prompts.RIGHT;
             if (!close) Prompts.offer(behind(ex[enemy], where, FLIGHT - 60) >= 0 ? "Throw at them" : "Web to the wall", to, webButton());
@@ -1190,10 +1369,7 @@ public final class Moves {
             else if (!close && !someoneElse(x, -where)) Prompts.offer("Yank", back, webButton());
             if (!close && !black() && lamp(enemy)) Prompts.offer("Hang from the lamp", Prompts.UP, webButton());
         }
-        if (own && now != WEB_SHOT && !strong(enemy) && Whirl.pays(enemy)) {
-            Prompts.offer("Swing him round", Prompts.DOWN, webButton());
-            if (Buttons.web && downHeld()) { Buttons.used(); Whirl.begin(enemy); return; }
-        }
+
         if (close && (way != -where || !other)) return;
         if (own ? !Buttons.web : !Game.flag("q", false)) return;
         lifting = Input.upHeld() && !black() && lamp(enemy);
@@ -1204,6 +1380,75 @@ public final class Moves {
         begin(enemy, where, way);
     }
 
+    // ---- someone on his web: only now he can be thrown -----------------------------------------------------
+
+    private static final int GRIPS = 2600, CATCHES = 130;
+    private static int gripped = -1, gripTime, gripX, gripY;
+    private static boolean throwing;
+
+    /** Is there anyone he could be thrown at, on one side or the other? */
+    private static boolean others(int i) throws ReflectiveOperationException {
+        int x = Game.num("bb", 0), side = placeX(i) > x ? 1 : -1;
+        return behind(placeX(i), side, FLIGHT - 60) >= 0 || behind(x, -side, THROW + 60) >= 0 || Whirl.pays(i);
+    }
+
+    private static void grip(int i, boolean there) throws ReflectiveOperationException {
+        gripped = clockOf(i);
+        gripTime = there ? CATCHES : 0;
+        gripX = Game.num("bb", 0);
+        gripY = Game.num("bc", 0);
+        Game.setFlag("X", false);
+        Game.setNum("bu", -1);
+        if (doing(i) != 17) Game.run("e", i, 17);
+        Fury.face(placeX(i) >= gripX ? 1 : -1);
+        Game.run("g", 7);
+        Body.hold();
+    }
+
+    private static void lets(boolean stands) throws ReflectiveOperationException {
+        gripped = -1;
+        if (stands && Game.num("aX", 0) == Venom.HELD) Game.run("l", 0);
+    }
+
+    /** He has him. Now a direction and the web button: at the others, back over his head, around in a circle, to the wall, up the lamp, or to himself. */
+    private static void grips(int ms) throws ReflectiveOperationException {
+        gripTime += ms;
+        int i = Troopers.find(gripped);
+        if (i < 0 || !canWeb(i) || Game.num("aX", 0) != Venom.HELD) { lets(true); return; }
+        Body.hold();
+        place(gripX, gripY);
+        waits(i, 3000);
+        if (doing(i) != 17) Game.run("e", i, 17);
+        if (gripTime < CATCHES) return;
+        int x = gripX, ex = placeX(i), to = ex >= x ? 1 : -1, way = way();
+        boolean at = behind(ex, to, FLIGHT - 60) >= 0, back = behind(x, -to, THROW + 60) >= 0, round = Whirl.pays(i), up = !black() && lamp(i);
+        int there = to > 0 ? Prompts.RIGHT : Prompts.LEFT, here = to > 0 ? Prompts.LEFT : Prompts.RIGHT;
+        Prompts.offer(at ? "Throw at them" : "Web to the wall", there, webButton());
+        Prompts.offer(back ? "Throw back" : "Yank", here, webButton());
+        if (round) Prompts.offer("Swing him round", Prompts.DOWN, webButton());
+        if (up) Prompts.offer("Hang from the lamp", Prompts.UP, webButton());
+        if (Buttons.web) {
+            Buttons.used();
+            boolean circle = downHeld() && round, lift = Input.upHeld() && up, yank = !circle && !lift && way != to && !(way == -to && back);
+            if (!yank && strong(i)) {                                                     // too heavy and too strong: he tears himself free, but it costs him something
+                Alarm.torn(i);
+                Alarm.say(i, "HA!");
+                Game.run("e", i, 22);
+                Game.run("g", i, 25);
+                lets(true);
+                return;
+            }
+            gripped = -1;
+            if (circle) { Whirl.begin(i); return; }
+            lifting = lift;
+            slamming = !lift && way == -to && back;
+            throwing = !lift && way == to && at;
+            begin(i, to, lift || throwing || way == to ? to : -to);
+            return;
+        }
+        if (gripTime > GRIPS) lets(true);
+    }
+
     /** The web flies out to him; what follows is in tie(). */
     private static void begin(int enemy, int where, int way) throws ReflectiveOperationException {
         short[] ex = (short[]) enemyX.get(null);
@@ -1211,6 +1456,7 @@ public final class Moves {
         tieTime = 0;
         side = where;
         pulling = !lifting && way != where;
+        if (way != where) throwing = false;
         pushed = false;
         tieX = Game.num("bb", 0);
         tieY = Game.num("bc", 0);
@@ -1369,6 +1615,7 @@ public final class Moves {
             Game.run("g", 9);
             ((short[]) enemyFacing.get(null))[tied] = (short) (side > 0 ? 2 : 0);         // his back to the wall
         }
+        if (throwing && still && t > 130) { Body.follow(side); still = false; }            // he has let go of the web
         if (still && t > 420) Game.run("l", 0);
         int step = Math.max(1, Math.min(650, 350 + t * 3) * ms / 1000), front = tiedX + side * 24;
         for (int go = 0; go < step; go++) {
@@ -1382,13 +1629,14 @@ public final class Moves {
         tiedX += side * step;
         ex[tied] = (short) tiedX;
         ey[tied] = (short) (tiedY - Math.round(14 * Math.sin(Math.min(1, t / 400.0) * Math.PI / 2)));
-        bowl(tied, side);
-        if (Math.abs(tiedX - tiedFrom) < FLIGHT && tiedX > Game.num("au", 0) + 30 && tiedX < Game.num("av", 1 << 20) - 30) return;
+        boolean met = bowl(tied, side);
+        if (!(throwing && met) && Math.abs(tiedX - tiedFrom) < FLIGHT && tiedX > Game.num("au", 0) + 30 && tiedX < Game.num("av", 1 << 20) - 30) return;
         ey[tied] = (short) tiedY;                                                         // no wall near: he lands on the floor
         Game.run("e", tied, 38);
-        Game.run("g", tied, 40);
+        Game.run("g", tied, throwing ? 50 : 40);
         Blood.splash(tiedX, tiedY - 12, side, 5, tiedY);
         tied = -1;
+        throwing = false;
         if (still && Game.num("aX", 0) == WEB_SHOT) Game.run("l", 0);
     }
 
@@ -1403,32 +1651,36 @@ public final class Moves {
         return true;
     }
 
-    /** Whoever stands in the way is knocked over. */
-    private static void bowl(int flying, int side) throws ReflectiveOperationException {
+    /** Whoever stands in the way is knocked over; the big ones only reel. True: he has met someone. */
+    private static boolean bowl(int flying, int side) throws ReflectiveOperationException {
+        boolean met = false;
         short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null), facing = (short[]) enemyFacing.get(null);
         byte[] what = (byte[]) enemyDoing.get(null), mood = (byte[]) enemyMood.get(null);
         if (Hurl.smash(tiedX, tiedY, side)) Game.run("g", flying, 25);                     // a bench or a crate in the way: it breaks, and it hurts
         for (int i = Game.flag("E", false) ? 1 : 0, n = enemies.getInt(null); i < n && i < ex.length; i++) {
             if (i == flying || Math.abs(ex[i] - tiedX) > 28 || Math.abs(ey[i] - tiedY) > 25) continue;
             if (what[i] >= 21 && what[i] <= 43 || what[i] == 19 || mood[i] == 9) continue;
+            if (what[i] == 22 || what[i] == 23) { met = true; continue; }                  // he has had it already
             facing[i] = (short) (side > 0 ? 2 : 0);
-            Game.run("e", i, 38);
-            Game.run("g", i, 40);
+            boolean stands = strong(i);
+            Game.run("e", i, stands ? 22 : 38);
+            Game.run("g", i, stands ? 25 : throwing ? 50 : 40);
+            Game.run("g", 9);
             Blood.splash(ex[i], ey[i] - 34, side, 5, ey[i]);
+            met = true;
         }
+        return met;
     }
 
     private static boolean stick(int i, int x, int wall) throws ReflectiveOperationException {
         Game.run("g", 9);
         Game.run("x", 120);
         short[] ex = (short[]) enemyX.get(null), ey = (short[]) enemyY.get(null);
-        short[] health = (short[]) enemyHealth.get(null), full = (short[]) enemyFull.get(null);
         ex[i] = (short) x;
         boolean hard = black();
         if (hard) {                                                                       // the wall takes his strength, then the web holds him there
             Blood.splash(wall - side * 4, tiedY - 42, -side, 14, tiedY);
             Blood.stain(wall - side * 2, tiedY - 40, 5, 26);
-            Blood.soak(3);
         }
         boolean tears = !hard && Alarm.tears(i);
         if (hard && strong(i)) {
@@ -1438,7 +1690,7 @@ public final class Moves {
             Game.run("g", i, 80);
             return false;
         }
-        if (tears || !hard && ((byte[]) enemyKind.get(null))[i] == 2 && health[i] * 2 > full[i]) {  // the big ones must be worn down first
+        if (tears || !hard && strong(i)) {                                                // the big ones must be worn down first
             ey[i] = (short) tiedY;
             if (tears) Alarm.torn(i);
             Game.run("e", i, 38);
@@ -1458,7 +1710,7 @@ public final class Moves {
         return true;
     }
 
-    private static final int SPRAY = 560;
+    private static final int SPRAY = 760, EVERY = 130, FLIES = 90, BALLS = 5;
     private static int spraying;                                                           // two hands full of web onto the one who sticks to the wall
     private static Hung sprayed;
 
@@ -1469,7 +1721,7 @@ public final class Moves {
         noWeb();
         Art.pose(Art.NOBODY);
         place(tieX, tieY);
-        if (was / 140 != spraying / 140) Game.run("g", 7);
+        if ((SPRAY - was) / EVERY != (SPRAY - spraying) / EVERY && (SPRAY - spraying) / EVERY < BALLS) Game.run("g", 7);
         if (spraying <= 0) { spraying = 0; Game.run("l", 0); }
     }
 
@@ -1490,22 +1742,29 @@ public final class Moves {
 
     private static void keep(Hung h, int i) throws ReflectiveOperationException {
         Alarm.seen(i, h.fromX != 0 ? h.fromX : h.x, h.side == 1 || h.side == -1 ? h.from : placeY(i));
+        put(h, i);
+    }
+
+    private static void put(Hung h, int i) throws ReflectiveOperationException {
         h.clock = CLOCKS + next;
         next = (next + 1) % 60;
         Game.startClock(h.clock, ((int[]) looks.get(null))[h.kind], 17);                  // 17 = wrapped in web
         Troopers.same(h.clock, clockOf(i));
-        Art.still(h.clock, h.side == 3 ? (h.kind == 2 ? 122 : 105) : h.kind == 2 ? 17 : 16);                                        // straight, his arms at his sides, his legs together
+        Art.still(h.clock, h.side >= 3 ? (h.kind == 2 ? 122 : 105) : h.kind == 2 ? 17 : 16);                                        // straight, his arms at his sides, his legs together
         if (hung.size() >= 60) hung.remove(0);
         hung.add(h);
     }
 
     /** Stuck to a wall: the game's net behind him, its threads around him, and its strings from him to the wall. */
     private static void drawStuck(Graphics g, Hung h, int left, int top) {
-        double in = Math.min(1, h.time / 160.0), spun = Math.max(0, Math.min(1, (h.time - 60) / 620.0));
+        double in = Math.min(1, h.time / 160.0), spun = Body.grown(h.time, EVERY, FLIES, BALLS);              // the web grows with every ball that hits him
         int feet = (int) Math.round(h.from + (h.to - h.from) * in) - top, x = h.x - left, wall = h.wall - left, s = h.side, since = h.time % 4200;
         int shake = h.time < 260 ? (h.time / 40 & 1) * 2 : since < 320 && h.time > 4000 ? since / 45 & 1 : 0;      // the blow; later he pulls at it now and then
         x -= s * shake;
-        Webs.net(g, wall - s * 13, feet - 32, s, Math.min(1, h.time / 220.0));
+        if (spun > 0) {                                                                   // the great net on the wall, behind all of him
+            double size = .35 + .65 * spun;
+            Webs.put(g, Webs.NET, x + s * 2, feet - 27, 1.55 * size, 1.9 * size, 0);
+        }
         int[][] threads = {{-70, -42}, {-48, -36}, {-8, -22}, {12, -10}};
         for (int[] one : threads) Webs.string(g, x - s * 4, feet + one[1], (int) (x + (wall - x) * Math.max(.3, spun)), (int) (feet + one[1] + (one[0] - one[1]) * spun));
         Game.drawPerson(g, h.kind, h.clock, x, feet, h.mirrored ? 2 : 0, false);
@@ -1525,7 +1784,7 @@ public final class Moves {
         if (Game.num("U", 0) != 0 || !Game.hintsOn()) return;
         if (tiles.get(null) != lessonIn) { lessonIn = tiles.get(null); quiet = 4000; }
         if (Sense.danger() && Input.ownWeb() && !Options.taught("sendback")) {
-            lesson("sendback", "Spider-sense!  A rocket or a bomb is flying at you.  Press ± when it is close: he webs it, swings it around and sends it back.");
+            lesson("sendback", "Spider-sense!  A rocket or a bomb is flying at you.  Press ± when it is close: he webs it, swings it around and sends it back.  On a wall or a ceiling ± makes him leap clear of it.");
             return;
         }
         if (quiet > 0) { quiet -= ms; return; }
@@ -1542,7 +1801,7 @@ public final class Moves {
         } else if (black() && !Options.taught("wallsmash") && now <= 1 && !Game.flag("R", false) && Game.num("br", -1) < 0 && farWebbed() >= 0) {
             boolean right = ((short[]) enemyX.get(null))[farWebbed()] > Game.num("bb", 0);
             lesson("wallsmash", "This enemy is webbed.  In the black suit hold " + (right ? 'µ' : '´') + " and press ± to smash him into the next wall and leave him in the web there.  Hold "
-                    + (right ? '´' : 'µ') + " and press ± to pull him to you, or to slam him into an enemy behind you.");
+                    + (right ? '´' : 'µ') + " and press ± to pull him to you.");
         } else if (black() && !Options.taught("pound") && showPound) {
             lesson("pound", "Ground pound:  this enemy is dazed.  Hold ³ and press ±"
                     + " to slide under him, trip him and slam down on him.");
@@ -1551,7 +1810,7 @@ public final class Moves {
             boolean right = enemy > Game.num("bb", 0);
             char to = right ? '\u00B5' : '\u00B4', back = right ? '\u00B4' : '\u00B5';
             lesson("wall", "This enemy is webbed.  Hold " + to + " and press \u00B1 to web him to the next wall.  Hold " + back
-                    + " and press \u00B1 to pull him to you, or to slam him into an enemy behind you.");
+                    + " and press \u00B1 to pull him to you.");
         } else if (Input.ownWeb() && !Options.taught("combo") && Options.taught("slam") && Buttons.hits() == 0 && now <= 1 && !Game.flag("R", false) && someoneNear()) {
             lesson("combo", "Combos:  press " + punchName() + " twice and then ± to web him in the face.  After three hits ± sends him to the next wall, after four over your head.");
         } else if (Input.ownWeb() && !Options.taught("hurl") && level > 1 && Hurl.near() && someoneNear()) {
@@ -1564,8 +1823,16 @@ public final class Moves {
             lesson("burst", "Spike burst:  hold \u00B2 and press ± to web everyone near you, pull them in and let the black suit burst into spikes.");
         } else if (black() && Input.ownWeb() && !Options.taught("rage") && Fury.full() && now <= 1 && !Game.flag("R", false)) {
             lesson("rage", "The rage bar is full.  Hold \u00B4 or \u00B5 and press ± when enemies are around you: every blow hits all of them.  Afterwards he is out of breath, and the suit takes some of his health.");
-        } else if (!Options.taught("throw") && throwSide != 0) {
-            lesson("throw", "Others stand behind this dazed enemy.  Hold " + (throwSide > 0 ? 'µ' : '´') + " and press ± to throw him into them.");
+        } else if (Input.ownWeb() && !Options.taught("grip") && now <= 1 && !Game.flag("R", false) && farWebbed(8, FARTHEST) >= 0 && others(farWebbed(8, FARTHEST))) {
+            boolean right = placeX(farWebbed(8, FARTHEST)) > Game.num("bb", 0);
+            lesson("grip", "To throw an enemy at the others, take hold of him first:  web him and press ±.  While he hangs on your web hold " + (right ? 'µ' : '´') + " or " + (right ? '´' : 'µ')
+                    + " and press ± to throw him at them, or ³ and ± to swing him round.  The big ones are too heavy until they are worn down.");
+        } else if (Input.ownWeb() && !Options.taught("feet") && now <= 1 && !Game.flag("R", false) && Roots.one() >= 0) {
+            lesson("feet", "This one is too strong for a takedown.  Hold ³ and press ± to web his feet to the ground.  He cannot move while the web holds:  hit him until half his strength is gone, then everything works on him.");
+        } else if (Input.ownWeb() && !Options.taught("sling") && now <= 1 && !Game.flag("R", false) && Hurl.slings()) {
+            lesson("sling", "Leap and sling:  press " + (Game.flag("U", false) ? 'µ' : '´') + " twice quickly to leap, and in the leap press ±.  He webs the nearest bench, crate or bin, swings it along and slings it at whoever is ahead.");
+        } else if (Input.ownWeb() && !Options.taught("perch") && under && Perch.room()) {
+            lesson("perch", "There is a lot of room below.  Press ³ and ± to let yourself down on your web, and " + Input.label("takedown") + " when an enemy is close enough.  Do not stay in sight for long: whoever sees you shoots the web.");
         } else if (!black() && !Options.taught("lamp") && Options.taught("wall") && now <= 1 && !Game.flag("R", false) && Game.num("br", -1) < 0
                 && farWebbed() >= 0 && lamp(farWebbed())) {
             lesson("lamp", "There is a street lamp near this webbed enemy.  Hold \u00B2 and press \u00B1 to hang him from it.");
@@ -1598,7 +1865,7 @@ public final class Moves {
     private static void lesson(String name, String text) {
         quiet = 15_000;
         boolean finishes = name.equals("smash") || name.equals("hang") || name.equals("wrap") || name.equals("pound");
-        String button = Input.label(!Input.ownWeb() ? "action" : name.equals("burst") || name.equals("rage") || finishes && Input.padShown() ? "takedown" : "web");
+        String button = Input.label(!Input.ownWeb() ? "action" : name.equals("burst") || name.equals("rage") || name.equals("hurl") || finishes ? "takedown" : "web");
         if (Game.tell(Input.hintKind().equals("original") || button.isEmpty() ? text : text.replace("±", button))) {
             Options.teach(name);
         }
@@ -1619,7 +1886,7 @@ public final class Moves {
         }
         for (Hung h : hung) {
             if (h.x - left < -80 || h.x - left > 1200) continue;
-            if (h.side == 3) { drawDown(g, h, left, top); continue; }
+            if (h.side >= 3) continue;                                                    // under everyone's feet, see floor
             if (h.side != 0) { drawStuck(g, h, left, top); continue; }
             double up = Math.min(1, h.time / (double) LIFT);
             up = 1 - (1 - up) * (1 - up);                                                 // fast first, then slower
@@ -1648,34 +1915,37 @@ public final class Moves {
         }
     }
 
+    /** Who lies on the floor is drawn before everyone who walks there. */
+    static void drawFloor(Graphics g, int left, int top) {
+        for (Hung h : hung) {
+            if (h.side < 3 || h.x - left < -80 || h.x - left > 1200) continue;
+            if (h.side == 3) { drawDown(g, h, left, top); continue; }
+            int y = (int) Math.min(h.to, h.from + h.time * (double) h.time * .0007);       // whatever is left of his fall
+            Game.drawPerson(g, h.kind, h.clock, h.x - left, y - top, h.mirrored ? 2 : 0, false);
+        }
+    }
+
     private static final int BODY = 74;
 
-    /** On his back, the game's net over him and its strings from him to the floor; he pulls at them now and then. */
+    /** On his back, the game's own web from him to the floor; he pulls at it now and then. */
     private static void drawDown(Graphics g, Hung h, int left, int top) {
         int since = h.time % 3600, x = h.x - left, feet = h.from - top, shake = since < 420 && h.time > 900 ? since / 45 & 1 : 0;
-        Webs.net(g, x, feet - 2, 0, 1);
         Game.drawPerson(g, h.kind, h.clock, x + shake, feet, h.mirrored ? 2 : 0, false);
         down(g, x + shake, feet, 1);
     }
 
-    /** The webs over someone who lies there: strings to the floor on both sides, and the net across him. grown 0 to 1. */
-    private static void down(Graphics g, int x, int feet, double grown) {
-        int[][] strings = {{-22, -8, -36, 6}, {-12, -10, -24, 8}, {-2, -11, -8, 9}, {8, -11, 10, 9}, {18, -11, 26, 8}, {26, -8, 40, 5}};
-        for (int i = 0; i < Math.round(strings.length * Math.min(1, grown)); i++) {
-            int[] s = strings[(i * 5 + 2) % 6];
-            Webs.string(g, x + s[0], feet + s[1], x + s[2], feet + s[3]);
-            Webs.string(g, x + s[0], feet + s[1], x + s[0] - (s[2] - s[0]) / 2, feet - 2);
-        }
-        if (grown > .45) Webs.put(g, Webs.NET, x + 2, feet - 5, 1.15 * Math.min(1, grown), .55, 0);
+    /** The web over someone who lies there: the one the game itself spreads on the ground, nothing else. grown 0 to 1. */
+    static void down(Graphics g, int x, int feet, double grown) {
+        if (grown <= 0) return;
+        double size = grown >= 1 ? 1 : .4 + .6 * grown + .12 * Math.sin(grown * Math.PI);
+        Webs.put(g, Webs.NET, x, feet - 3, 1.5 * size, 1.15 * size, 0);
     }
-
-
 
     // ---- what is seen -----------------------------------------------------------------------------
 
     public static boolean drawing() {
         if (Game.num("U", 0) != 0) return Game.playing() && (!hung.isEmpty() || Blood.any()) && !Game.flag("P", false);
-        return Game.playing() && (Sense.drawing() || Venom.drawing() || Dance.busy() || Suplex.busy() || Air.drawing() || Hurl.drawing() || Blast.busy() || Body.busy() || Whirl.busy() || Foes.drawing() || Disarm.drawing() || Bosses.drawing() || Hurl.street() || hauling > 0 || spraying > 0 || Alarm.drawing() || Fury.drawing() || Rockets.drawing() || Chiefs.drawing() || Blood.any() || wrapping >= 0 || smashing >= 0 || phase != NONE || sinceHit < WAVE || target >= 0 || tied >= 0 || !hung.isEmpty());
+        return Game.playing() && (Gentle.drawing() || Suit.busy() || Suit.says() || Combos.drawing() || Roots.drawing() || Flips.drawing() || Perch.busy() || gripped >= 0 || grabbed >= 0 || Sense.drawing() || Venom.drawing() || Dance.busy() || Suplex.busy() || Air.drawing() || Hurl.drawing() || Blast.busy() || Body.busy() || Whirl.busy() || Foes.drawing() || Disarm.drawing() || Bosses.drawing() || Hurl.street() || hauling > 0 || spraying > 0 || Alarm.drawing() || Fury.drawing() || Rockets.drawing() || Chiefs.drawing() || Blood.any() || wrapping >= 0 || smashing >= 0 || phase != NONE || sinceHit < WAVE || target >= 0 || tied >= 0 || !hung.isEmpty());
     }
 
     /** Drawn over the finished picture: the web to the ground, and the dust that runs along the floor. */
@@ -1689,6 +1959,7 @@ public final class Moves {
             drawHung(g, left, top);
             return;
         }
+        if (Ruin.on()) { Ruin.draw(g, left, top); return; }                               // nothing of the level is left
         Hurl.under(g);
         Blood.draw(g, left, top);
         drawHung(g, left, top);
@@ -1705,6 +1976,35 @@ public final class Moves {
         if (Venom.drawing()) Venom.draw(g, left, top);
         if (Fury.drawing()) Fury.draw(g, left, top);
         if (Dance.busy()) Dance.draw(g, left, top);
+        if (Suit.busy()) Suit.draw(g, left, top);
+        if (gripped >= 0) {                                                               // he stands with the web in both hands, the other one hangs on it
+            try {
+                int i = Troopers.find(gripped);
+                if (i >= 0) {
+                    int tx = placeX(i) - left, ty = placeY(i) - 28 - top, mx = gripX - left, feet = gripY - top, far = Math.abs(tx - mx);
+                    double low = far > 60 ? 60.0 / far : 1;
+                    int[] hand = Body.swings(g, mx, feet, (tx - mx) * low, -42 + (ty - feet + 42) * low, .35 + .08 * Math.sin(gripTime / 90.0), false);
+                    Webs.shot(g, hand[0], hand[1], tx - Integer.signum(tx - mx) * 6, ty, gripTime / (double) CATCHES);
+                    if (gripTime >= CATCHES) Webs.wraps(g, tx, placeY(i) - top, Math.min(1, (gripTime - CATCHES + 60) / 200.0), false, 0);
+                }
+            } catch (ReflectiveOperationException | RuntimeException e) { gripped = -1; }
+        }
+        if (Perch.busy()) Perch.draw(g, left, top);
+        if (grabbed >= 0) {                                                               // the web between the two
+            try {
+                int i = Troopers.find(grabbed);
+                if (i >= 0) {
+                    int hx = placeX(i) - left, hy = placeY(i) - 36 - top;
+                    if (grabTime < HOLDS_IT && Body.hangs()) Body.cling(g, left, top, hx, hy, 1, grabTime + 1, 5);
+                    else Body.pulled(g, Game.num("bb", 0) - left, Game.num("bc", 0) - top, hx, hy);
+                }
+            } catch (ReflectiveOperationException | RuntimeException e) { grabbed = -1; }
+        }
+        if (Flips.drawing()) Flips.draw(g, left, top);
+        if (Roots.drawing()) Roots.draw(g, left, top);
+        if (Combos.drawing()) Combos.draw(g, left, top);
+        if (Gentle.drawing()) Gentle.draw(g, left, top);
+        Suit.drawNote(g);
         if (Suplex.busy()) Suplex.draw(g, left, top);
         if (Air.drawing()) Air.draw(g, left, top);
         if (Sense.drawing()) Sense.draw(g, left, top);
@@ -1716,10 +2016,11 @@ public final class Moves {
             }
         }
         if (wrapping >= 0 && !wrapped) {
-            int n = wrapTime / ROUND, in = wrapTime % ROUND, ex = poundX - left, ey = poundY - top;
-            double part = Math.max(0, Math.min(1, (in - 40) / 80.0)), grown = (n + part - 1) / (ROUNDS - 1);
-            if (n == 0) Webs.wraps(g, ex, ey, part * .35, false, 0); else down(g, ex, ey, grown);
-            Body.shoots(g, Game.num("bb", 0) - left, Game.num("bc", 0) - top, poundSide, wrapTime, ex - poundSide * (n == 0 ? 4 : 18 - n * 14), ey - (n == 0 ? 30 : 8), in < 225 ? part : 0);
+            int ex = poundX - left, ey = poundY - top;
+            boolean up = wrapTime < ROUND + BALL;                                         // the first two at his chest, the others at him on the floor
+            double grown = Body.grown(wrapTime, ROUND, BALL, ROUNDS);
+            if (up) Webs.wraps(g, ex, ey, grown * 2, false, 0); else down(g, ex, ey, grown);
+            Body.balls(g, Game.num("bb", 0) - left, Game.num("bc", 0) - top, poundSide, wrapTime, ex - poundSide * (up ? 4 : -(wrapTime / ROUND * 11 % 34) + 14), ey - (up ? 32 : 9), ROUND, BALL, ROUNDS);
         }
 
         if (phase >= SLIDING) return;
@@ -1738,21 +2039,20 @@ public final class Moves {
             return;
         }
         if (spraying > 0 && sprayed != null) {
-            int in = 139 - (spraying - 1) % 140;
-            Body.shoots(g, tieX - left, tieY - top, side, SPRAY - spraying, sprayed.x - side * 8 - left, sprayed.to - 14 - (SPRAY - spraying) / 140 * 8 - top, in < 110 ? in / 60.0 : 0);
+            Body.balls(g, tieX - left, tieY - top, side, SPRAY - spraying, sprayed.x - side * 6 - left, sprayed.to - 28 - top, EVERY, FLIES, BALLS);
         } else if (tied >= 0) {                                                               // the webs to the one he throws or pulls
             boolean still = Game.num("aX", 0) == WEB_SHOT;
             int mx = tieX - left, feet = tieY - top;
             double out = (tieTime - 50) / (double) SHOT, t = Math.max(0, tieTime - SHOT - 50);
             int toX = lifting && pushed ? lampX - left : tiedX - left - side * 6, toY = lifting && pushed ? lampY - top : tiedY - 30 - top;
             if (!still) { if (out > 1) Webs.wraps(g, tiedX - left, tiedY - top, (tieTime - 50 - SHOT) / 130.0, false, 0); }
-            else if (pulling || lifting) {
+            else if (pulling || lifting || throwing) {
                 double dx = toX - mx, dy = toY - feet, far = Math.max(1, Math.abs(dx)), low = far > 60 ? 60 / far : 1;
                 int[] hand = Body.swings(g, mx, feet, dx * low, -42 + (dy + 42) * low, Math.min(1, t / 140.0), false);
                 if (out > 0) Webs.shot(g, hand[0], hand[1], toX, toY, out);
                 if (out > 1 && !(lifting && pushed)) Webs.wraps(g, tiedX - left, tiedY - top, (tieTime - 50 - SHOT) / 130.0, false, 0);
             } else {
-                Body.shoots(g, mx, feet, side, tieTime, toX, toY, out);
+                Body.balls(g, mx, feet, side, tieTime, toX, toY, 60, SHOT - 10, 2);              // two at once: they throw him against the wall
                 if (out > 1) Webs.wraps(g, tiedX - left, tiedY - top, (tieTime - 50 - SHOT) / 130.0, false, 0);
             }
         }

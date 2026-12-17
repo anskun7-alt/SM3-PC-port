@@ -8,8 +8,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import javax.microedition.lcdui.Graphics;
 
 /**
- * Webbing someone up is not silent any more. Two men in five tear the web while they still have their strength, and
- * call the others. And whoever sees a man being webbed up calls too: those who hear it come running, and pass it on once.
+ * Webbing someone up is not silent any more. A web holds nearly everyone; only one man in twelve, later on in the game,
+ * tears it while he still has all his strength, and calls the others. And whoever sees a man being webbed up calls too:
+ * those who hear it come running, and pass it on once.
  */
 final class Alarm {
     private Alarm() { }
@@ -28,8 +29,8 @@ final class Alarm {
 
     /** Is he one of those who tear the web, and still strong enough for it? */
     static boolean tears(int i) throws ReflectiveOperationException {
-        if (Moves.boss() || Game.num("ak", 0) < 2 || Moves.kind(i) == 2) return false;         // the big ones have a rule of their own
-        return Moves.health()[i] * 5 > Moves.full(i) * 2 && Math.floorMod(Moves.clockOf(i) * 13 + 7, 5) < 2;
+        if (Moves.boss() || Game.num("ak", 0) < 5 || Moves.kind(i) == 2) return false;         // the big ones have a rule of their own
+        return Moves.health()[i] * 4 > Moves.full(i) * 3 && Math.floorMod(Moves.clockOf(i) * 13 + 7, 12) == 0;
     }
 
     /** He has torn it: the threads fly, he shouts and goes for Spider-Man. */

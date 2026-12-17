@@ -12,6 +12,23 @@ final class Flame {
 
     private double x, y, angle, length;
     private int age = -1, hurtIn;
+    private double swing;                                                                  // not aimed: it sweeps to and fro below him
+    private boolean wild;
+    boolean wild() { return wild; }
+
+    /** While he flies: at Spider-Man, with a shorter warning than on the ground, and not quite as well aimed. */
+    void sweeps(int px, int py, double atX, double atY, java.util.Random random) {
+        age = GLOWS / 3;
+        hurtIn = 0;
+        length = 0;
+        wild = true;
+        x = atX;
+        y = atY;
+        double off = (random.nextBoolean() ? 1 : -1) * (.2 + random.nextInt(25) / 100.0);       // it starts beside him and comes over to him
+        angle = Math.atan2(py - 26 - atY, px - atX) + off;
+        swing = -off / 700;
+        Game.run("g", 8);
+    }
 
     boolean on() { return age >= 0; }
     boolean warns() { return age >= 0 && age < GLOWS + OUT; }
@@ -27,6 +44,7 @@ final class Flame {
         age = 0;
         hurtIn = 0;
         length = 0;
+        wild = false;
         x = atX;
         y = atY;
         angle = Math.atan2(py - 26 - atY, px - atX);
@@ -44,7 +62,7 @@ final class Flame {
         while (off > Math.PI) off -= 2 * Math.PI;
         while (off < -Math.PI) off += 2 * Math.PI;
         double turns = ms * (age < GLOWS ? .004 : .0007);
-        angle += Math.max(-turns, Math.min(turns, off));
+        if (wild && age < GLOWS + 700) { if (age > GLOWS) angle += swing * ms; } else angle += Math.max(-turns, Math.min(turns, off));
         if (age < GLOWS) return;
         if (before < GLOWS) { Game.run("g", 7); Game.run("x", 90); }
         if (age > GLOWS + BURNS) { age = -1; return; }
@@ -56,9 +74,9 @@ final class Flame {
         for (int up = 12; up <= 44; up += 16) {
             double dx = px - x, dy = py - up - y, along = dx * c + dy * s, across = Math.abs(dy * c - dx * s);
             if (along < 4 || along > length + 6 || across > 9 + along * .07) continue;
-            hurtIn = 620;
+            hurtIn = 520;
             Game.run("g", 9);
-            Moves.reel(75);
+            Moves.reel(100);
             return;
         }
     }

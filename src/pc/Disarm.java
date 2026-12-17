@@ -33,12 +33,13 @@ final class Disarm {
     static boolean busy() { return time >= 0; }
     static boolean bare(int clock) { return bare.contains(clock); }
     static boolean drawing() { return busy() || !stuck.isEmpty(); }
+    static void afresh() { time = -1; bare.clear(); stuck.clear(); seen.clear(); }
     static void clear() { time = -1; }
 
     static void step(int ms, boolean free) throws ReflectiveOperationException {
         if (round != Moves.round()) { round = Moves.round(); bare.clear(); stuck.clear(); seen.clear(); time = -1; }
         if (!bare.isEmpty()) for (int i = 0; i < Moves.count(); i++)                        // nothing in his hand: he cannot shoot any more
-            if (Moves.firing(i) && bare(Moves.clockOf(i))) { Game.run("e", i, 0); Moves.waits(i, 350); }
+            if (bare(Moves.clockOf(i))) fists(i, ms);
         for (int i = 0; i < Moves.count(); i++) {
             int mood = Moves.mood(i);
             if (mood >= 3 && mood <= 7) seen.merge(Moves.clockOf(i), ms, Integer::sum); else seen.remove(Moves.clockOf(i));
@@ -72,6 +73,33 @@ final class Disarm {
         place();
         Body.hold();
     }
+
+    /**
+     * Without his weapon he fights with his hands. The game only lets him stand and shoot from where he is, so he is walked up
+     * to Spider-Man here; once he stands before him the game's own blows follow.
+     */
+    private static void fists(int i, int ms) throws ReflectiveOperationException {
+        int mood = Moves.mood(i), doing = Moves.doing(i);
+        if (!Moves.alive(i) || mood != 3 && mood != 4 && mood != 6 || doing > 4 && !Moves.firing(i)) return;
+        int px = Game.num("bb", 0), x = Moves.placeX(i), y = Moves.placeY(i), dx = px - x, way = dx > 0 ? 1 : -1;
+        if (mood != 6) Game.run("j", i, 6);
+        if (Moves.firing(i)) Game.run("e", i, 0);
+        Moves.look(i, way);
+        boolean on = Math.abs(dx) > 34 && Math.abs(Game.num("bc", 0) - y) < 60 && !Moves.solid(x + way * 18, y - 20) && Bodies.stands(x + way * 14, y) && Moves.solid(x + way * 18, y + 6) | Moves.ground(x + way * 18, y);
+        if (!on) {
+            if (doing == 2) { Game.run("e", i, 0); Moves.waits(i, 260); }                      // there he is: a breath, and he hits
+            else if (Math.abs(dx) > 40) Moves.waits(i, 400);
+            return;
+        }
+        if (Moves.doing(i) != 2) Game.run("e", i, 2);
+        Moves.waits(i, 400);
+        rest += ms * .085;
+        int go = (int) rest;
+        rest -= go;
+        ((short[]) Moves.in("k", short[].class).get(null))[i] = (short) (x + way * Math.min(go, Math.abs(dx) - 30));
+    }
+
+    private static double rest;
 
     /** Where it will stick: the ceiling, the wall behind him, the ground. */
     private static void place() throws ReflectiveOperationException {

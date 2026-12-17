@@ -32,6 +32,7 @@ final class Air {
 
     static boolean busy() { return move != NONE; }
     static boolean drawing() { return !marks.isEmpty(); }
+    static void afresh() { clear(); marks.clear(); struck.clear(); }
     static void clear() { move = NONE; falling = -1; }
 
     // ---- the fall -------------------------------------------------------------------------------------

@@ -80,7 +80,7 @@ public final class Input {
         if (button.equals(p.get("web"))) return play ? Keys.SELECT : PAD_BACK;             // the right one: web, and back in menus
         if (button.equals(p.get("finisher"))) return play ? Keys.TAKEDOWN : Keys.SELECT;   // the top one: takedown, and skip in menus
         if (button.equals(p.get("pause"))) return Keys.BACK;
-
+        if (button.equals(p.get("suit"))) return Keys.SUIT;
         return 0;
     }
 
@@ -99,6 +99,7 @@ public final class Input {
                 if ((meaning == Keys.ACTION || meaning == Keys.SELECT) && ownWeb() && freePlay() && !Game.flag("aP", false) && Moves.working()) {
                     meaning = meaning == Keys.ACTION ? HANDS : WEB;
                 }
+                if (meaning == Keys.SUIT) { if (freePlay()) Suit.ask(); meaning = 0; }
                 if (meaning == Keys.TAKEDOWN) meaning = ownWeb() && freePlay() && !Game.flag("aP", false) && Moves.working() ? FINISH : padButton != null ? Keys.SELECT : 0;
                 held.put(id, new int[] {meaning, meaning == 0 ? 0 : button(meaning)});
                 if (meaning == FINISH) { finishAsked = true; later = 0; }
@@ -237,7 +238,7 @@ public final class Input {
             }
         }
         int side = Moves.throwSide, way = side > 0 ? Keys.RIGHT : side < 0 ? Keys.LEFT : 0;
-        if (later != 0 && !Moves.busy() && ((later == Keys.DOWN ? !Moves.holdDown : way != later) || System.nanoTime() - laterSince > 170_000_000L)) {
+        if (later != 0 && !Moves.busy() && ((later == Keys.DOWN ? !Moves.holdDown && !Perch.above : way != later) || System.nanoTime() - laterSince > (Perch.above ? 450_000_000L : 170_000_000L))) {
             Window.key(later, true);                             // the action button did not follow: the direction alone
             later = 0;
         }
@@ -255,7 +256,7 @@ public final class Input {
             // towards a dazed enemy + the action button throws him at the others (see Moves). The direction
             // alone is a blow of the game's own, so it waits a moment for the second button.
             if (way != 0 && b == Keys.ACTION && want.contains(way) && !ownWeb()) { Moves.throwAsked = true; continue; }
-            if (way != 0 && b == way && Moves.blowSideways() || b == Keys.DOWN && Moves.holdDown) { later = b; laterSince = System.nanoTime(); continue; }
+            if (way != 0 && b == way && Moves.blowSideways() || b == Keys.DOWN && (Moves.holdDown || Perch.above && letGoSince == 0)) { later = b; laterSince = System.nanoTime(); continue; }
             Window.key(b, true);
         }
     }
@@ -303,7 +304,7 @@ public final class Input {
             String kind = hintKind();
             StringBuilder b = new StringBuilder(kind);
             if (!kind.equals("original")) {
-                for (String a : new String[] {"jump", "action", "web", "select", "takedown", "back", "up", "down", "left", "right"}) b.append('|').append(label(a));
+                for (String a : new String[] {"jump", "action", "web", "select", "takedown", "suit", "back", "up", "down", "left", "right"}) b.append('|').append(label(a));
             }
             stamp = s = b.toString();
         }
@@ -321,6 +322,7 @@ public final class Input {
                 case "select": case "takedown": return padName(kind, Options.pad.get("finisher"));
                 case "back": return padName(kind, Options.pad.get("pause"));
                 case "menu back": return padName(kind, Options.pad.get("web"));
+                case "suit": return padName(kind, Options.pad.get("suit"));
                 default: return action.toUpperCase();              // the directions: stick or D-pad
             }
         }

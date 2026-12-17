@@ -8,6 +8,9 @@ import javax.microedition.lcdui.Graphics;
  * waist, goes down, throws his hips up and bends over backwards until he stands on his feet and his head: the enemy
  * flies over him and lands on his own head. All of it is one movement (see Puppet). With no room for that behind the enemy he stays in front of him
  * and throws him the other way.
+ * It only works on someone he can get hold of: dazed, worn down a little, in the middle of a row of blows, or from behind
+ * while nobody looks out for him (see Fair.open). Anyone else pushes him away, and the big ones stand like a rock until they
+ * are half beaten. Whoever stands where the head comes down goes over too.
  */
 final class Suplex {
     private Suplex() { }
@@ -27,7 +30,7 @@ final class Suplex {
         int best = -1, facing = Game.flag("U", false) ? 1 : -1, px = Game.num("bb", 0), py = Game.num("bc", 0);
         for (int i = Moves.boss() ? 1 : 0; i < Moves.count(); i++) {
             int ahead = facing * (Moves.placeX(i) - px);
-            if (ahead < -6 || ahead > REACH || Math.abs(Moves.placeY(i) - py) > 8 || !Moves.canWeb(i) || Chiefs.strong(i)) continue;
+            if (ahead < -6 || ahead > REACH || Math.abs(Moves.placeY(i) - py) > 8 || !Moves.canWeb(i)) continue;
             if (best < 0 || ahead < facing * (Moves.placeX(best) - px)) best = i;
         }
         return best;
@@ -46,9 +49,16 @@ final class Suplex {
         int facing = Game.flag("U", false) ? 1 : -1, at = Game.num("bb", 0), ex = Moves.placeX(i), floor = Moves.placeY(i);
         boolean behind = room(ex + facing * 18, facing, floor), here = room(at, -facing, floor);
         if (!behind && !here) return;
-        Prompts.offer("Suplex", Prompts.FINISH);
+        boolean strong = Moves.strong(i), open = !strong && Fair.open(i);
+        if (open) Prompts.offer("Suplex", Prompts.FINISH);
         if (!Buttons.finisher || Input.upHeld() || Moves.downHeld()) return;
         Buttons.used();
+        if (!open) {                                                                       // he tries, and is pushed away
+            Moves.look(i, at >= ex ? 1 : -1);
+            Alarm.say(i, strong ? "TOO HEAVY?" : "NICE TRY!");
+            if (!Roots.holds(i)) Game.run("j", i, 5);
+            return;
+        }
         if (Fair.blocked(Fair.SUPLEX, i)) return;
         enemy = Moves.clockOf(i);
         kind = Moves.kind(i);
@@ -138,10 +148,17 @@ final class Suplex {
             Moves.dust(head, y);
             Air.mark(head, y - 4);
             Blood.splash(head, y - 6, -side, 12, y);
+            for (int n = Moves.boss() ? 1 : 0; n < Moves.count(); n++) {
+                if (n == i || !Moves.canWeb(n) || Math.abs(Moves.placeX(n) - head) > 40 || Math.abs(Moves.placeY(n) - y) > 12) continue;
+                Moves.look(n, Moves.placeX(n) >= head ? -1 : 1);
+                Game.run("e", n, Moves.strong(n) ? 22 : 38);
+                Game.run("g", n, 25);
+            }
         }
         if (was < RISE && time >= RISE && his) {
             ((short[]) Moves.in("r", short[].class).get(null))[i] = (short) (side > 0 ? 0 : 2);
-            Moves.drop(i, x - side * 46, y);
+            if (Moves.black() || Moves.strong(i)) Moves.drop(i, x - side * 46, y);
+            else { Moves.drag(i, x - side * 46, y); Moves.waits(i, 400); Moves.tie(i); Game.run("g", 7); }       // the red suit leaves him in a web
         }
         if (time < STAND) return;
         time = -1;

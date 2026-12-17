@@ -14,18 +14,19 @@ final class Hurl {
     private Hurl() { }
 
     private static final int NEAR = 78, AIMS = 340, FAR = 400;                                 // game pixels
-    private static final int WEB = 90, SWING = 430, FAST = 640, SIZE = 120;
+    private static final int WEB = 120, PULL = 380, SWING = 700, FAST = 470, SIZE = 120;           // first he pulls it to him, then it goes over his head
     private static final String SETS = "IKJLOMNPQ";                                            // the game's pictures of each kind
     private static final int[] HALF = {17, 33, 31, 38, 22, 25, 24, 20, 24, 4}, HARD = {60, 70, 50, 100, 60, 100, 70, 45, 60, 70};
-    private static final int LID = 9, LID_FAST = 780, BOUNCES = 3, APART = 430;                // the cover of a manhole: it flies flat and on from one man to the next
+    private static final int LID = 9, LID_FAST = 560, BOUNCES = 3, APART = 430;                // the cover of a manhole: it flies flat and on from one man to the next
     private static int thing = -1, kind, look, time, side, startX, startY, floor;
     private static double x, y, turn, up;
-    private static boolean flies;
+    private static boolean flies, drops;
     private static Object round;
     private static BufferedImage picture;
 
     static boolean busy() { return thing >= 0 && !flies; }
     static boolean drawing() { return thing >= 0; }
+    static void afresh() { clear(); lids.clear(); holes.clear(); }
     static void clear() { thing = -1; flies = slung = false; picture = null; }
     private static final List<int[]> lids = new ArrayList<>(), holes = new ArrayList<>();      // place, 0 = whole, 1 = broken
     private static int[] lid;
@@ -34,6 +35,14 @@ final class Hurl {
 
     private static short[] shorts(String n) throws ReflectiveOperationException { return (short[]) Moves.in(n, short[].class).get(null); }
     private static byte[] bytes(String n) throws ReflectiveOperationException { return (byte[]) Moves.in(n, byte[].class).get(null); }
+
+    /** Is there something he would pick up from where he stands? (The takedown button is for that then.) */
+    static boolean beside() throws ReflectiveOperationException {
+        int px = Game.num("bb", 0), py = Game.num("bc", 0);
+        if (nearest(px, py) >= 0) return true;
+        for (int[] l : lids) if (l[2] == 0 && Math.abs(l[1] - py) < 12 && Math.abs(l[0] - px) < 46) return true;
+        return false;
+    }
 
     /** free = nothing else is going on and no other move wants the button. */
     static void step(int ms, boolean free) throws ReflectiveOperationException {
@@ -60,7 +69,7 @@ final class Hurl {
         bounces = 0;
         side = way;
         time = 0;
-        flies = false;
+        flies = drops = false;
         picture = null;
         x = startX = lid != null ? lid[0] : tx[best];
         floor = py;
@@ -104,16 +113,16 @@ final class Hurl {
 
     /** The side of the nearest man he could hit, or 0. */
     private static int target(int px, int py) throws ReflectiveOperationException {
-        int way = 0, least = AIMS, close = 0;
+        int way = 0, least = 1 << 20, close = 0, lies = nearest(px, py), own = lies < 0 ? 0 : shorts("M")[lies] >= px ? 1 : -1;
         for (int i = 0; i < Moves.people(); i++) {
-            int dx = Moves.placeX(i) - px;
-            if (!Moves.alive(i) || !Moves.standing(i) && !(i == 0 && Moves.boss()) || Math.abs(dx) >= least || Math.abs(Moves.placeY(i) - py) > 48 || Math.abs(dx) < 24) continue;
+            int dx = Moves.placeX(i) - px, far = Math.abs(dx) + (dx * own > 0 ? AIMS : 0);   // it comes over his head: rather the one on the other side, where it comes down first
+            if (!Moves.alive(i) || !Moves.standing(i) && !(i == 0 && Moves.boss()) || Math.abs(dx) >= AIMS || far >= least || Math.abs(Moves.placeY(i) - py) > 48 || Math.abs(dx) < 24) continue;
             if (!Moves.open(px, Moves.placeX(i), py)) continue;
             if (Math.abs(dx) < 56) { if (close == 0) close = dx > 0 ? 1 : -1; continue; }          // right beside him: the throw would go over his head
-            least = Math.abs(dx);
+            least = far;
             way = dx > 0 ? 1 : -1;
         }
-        return way != 0 ? way : close;
+        return close != 0 && way * own > 0 && close == -own ? close : way != 0 ? way : close;
     }
 
     /** Off the floor, once around over his head, and away. */
@@ -124,13 +133,21 @@ final class Hurl {
         Body.hold();
         Moves.place(px, py);
         if (time < WEB) return;
-        double part = Math.min(1, (time - WEB) / (double) SWING), soft = part * part * (3 - 2 * part);
+        int own = startX >= px ? 1 : -1, close = px + own * Math.min(Math.abs(startX - px), 44);    // dragged over the ground until it lies at his feet
+        double pull = Math.min(1, (time - WEB) / (double) PULL), slides = pull * pull * (3 - 2 * pull);
+        if (pull < 1) {
+            x = startX + (close - startX) * slides;
+            y = startY - HALF[kind] - (time / 70 % 2 == 0 && pull > .1 ? 1 : 0);
+            turn = -own * .16 * Math.sin(pull * Math.PI);
+            return;
+        }
+        double part = Math.min(1, (time - WEB - PULL) / (double) SWING), soft = part * part * (3 - 2 * part);
         // from where it stood, up behind him, over his head and forward
-        double from = Math.atan2(py - 34 - (startY - HALF[kind]), startX - px), start = side > 0 ? from : Math.PI - from;
+        double from = Math.atan2(py - 34 - (startY - HALF[kind]), close - px), start = side > 0 ? from : Math.PI - from;
         while (start > Math.PI) start -= 2 * Math.PI;
         while (start < -Math.PI / 2 - .2) start += 2 * Math.PI;
         double angle = start < Math.PI / 2 ? start + (Math.PI * 2 - start + .15) * soft : start - (start - .15) * soft;
-        double reach = Math.hypot(startX - px, py - 34 - (startY - HALF[kind])), far = reach + (62 - reach) * Math.min(1, part * 2);
+        double reach = Math.hypot(close - px, py - 34 - (startY - HALF[kind])), far = reach + (62 - reach) * Math.min(1, part * 2);
         if (low > 0) {                                                                         // he stands close: over his head and down on him, like a hammer
             double end = start < Math.PI / 2 ? Math.PI * 2 - .12 : -.12;
             angle = start < Math.PI / 2 ? start + (end - start) * soft : start + (end - start) * soft;
@@ -165,8 +182,8 @@ final class Hurl {
         time += ms;
         if (kind == LID) { spin(ms); return; }
         up += .36 * ms;
-        turn += side * ms * .011;
-        for (int left = Math.max(1, FAST * ms / 1000); left > 0; left -= 8) {
+        turn += side * ms * (drops ? .004 : .009);
+        for (int left = drops ? 0 : Math.max(1, FAST * ms / 1000); left > 0; left -= 8) {
             x += side * Math.min(8, left);
             for (int i = 0; i < Moves.people(); i++) {
                 boolean boss = i == 0 && Moves.boss();
@@ -177,8 +194,8 @@ final class Hurl {
             if (Moves.solid((int) x + side * 14, (int) y)) { breaks(); return; }
         }
         y += up * ms / 1000;
-        int ground = Moves.floorBelow((int) x, (int) y - 20);
-        if (ground > 0 && y > ground - HALF[kind] / 2.0 || Math.abs(x - startX) > FAR || time > 1500) breaks();
+        int ground = Bodies.floor((int) x, (int) y - 10);
+        if (ground > 0 && y > ground - HALF[kind] / 2.0 || !drops && (Math.abs(x - startX) > FAR || time > 1700) || time > 4000) breaks();
     }
 
     /** Everyone within reach of it goes down; the first gets the most. */
@@ -203,13 +220,22 @@ final class Hurl {
     /** It goes to pieces on the floor below, the way the game breaks it. */
     private static void breaks() throws ReflectiveOperationException {
         if (kind == LID) { falls(); return; }
-        int i = thing, ground = Moves.floorBelow((int) x, (int) Math.min(y, floor - 4));
+        int i = thing, ground = Bodies.floor((int) x, (int) y - 10);
         boolean held = !flies && Game.num("aX", 0) == Venom.HELD;
+        if (!drops && ground > 0 && ground - HALF[kind] - y > 26) {                             // nothing stays in the air: it comes down first
+            drops = flies = true;
+            slung = false;
+            time = 0;
+            up = 0;
+            if (held) Game.run("l", 0);
+            return;
+        }
+        drops = false;
         thing = -1;
         flies = false;
         picture = null;
         shorts("M")[i] = (short) Math.round(x);
-        shorts("N")[i] = (short) (ground > 0 && ground - floor < 400 ? ground : floor);
+        shorts("N")[i] = (short) (ground > 0 ? ground : floor);
         Game.run("n", i, 4);
         Moves.dust((int) x, shorts("N")[i]);
         if (held) Game.run("l", 0);
@@ -230,8 +256,8 @@ final class Hurl {
         double sx = x - left, sy = y - top;
         if (!flies && !slung) {
             int mx = Game.num("bb", 0) - left, feet = Game.num("bc", 0) - top;
-            double part = Math.max(0, (time - WEB) / (double) SWING);
-            int[] hand = Body.swings(g, mx, feet, sx - mx, sy - feet, part > 0 ? Math.min(1, .5 + part) : 0, part > 0);
+            double part = Math.max(0, (time - WEB) / (double) (PULL + SWING));
+            int[] hand = Body.swings(g, mx, feet, sx - mx, sy - feet, part > 0 ? Math.min(1, .6 + part) : 0, part > 0);
             if (part <= 0) Webs.shot(g, hand[0], hand[1], (int) sx, (int) sy, time / (double) WEB);
         }
         g.hang(picture, sx + Math.sin(turn) * SIZE / 2, sy - Math.cos(turn) * SIZE / 2, SIZE, SIZE, turn);
@@ -269,6 +295,7 @@ final class Hurl {
         drawn = true;
         int left = Game.num("ac", 0), top = Game.num("ad", 0);
         if (street()) drawStreet(g, left, top);
+        Moves.drawFloor(g, left, top);
         Bosses.under(g, left, top);
         Foes.under(g, left, top);
     }
@@ -336,7 +363,7 @@ final class Hurl {
     /** It comes down and bursts in two. */
     private static void falls() throws ReflectiveOperationException {
         boolean held = !flies && Game.num("aX", 0) == Venom.HELD;
-        int ground = Moves.floorBelow((int) x, (int) Math.min(y, floor - 4));
+        int ground = Bodies.floor((int) x, (int) y - 10);
         thing = -1;
         flies = false;
         lids.add(new int[] {(int) x, ground > 0 ? ground : floor, 1});
@@ -392,8 +419,8 @@ final class Hurl {
         if (!flies) {
             if (slung) { iron(g, sx, sy, WIDE, 3 + (int) Math.abs(tilt), 1); return; }
             int mx = Game.num("bb", 0) - left, feet = Game.num("bc", 0) - top;
-            double part = Math.max(0, (time - WEB) / (double) SWING);
-            int[] hand = Body.swings(g, mx, feet, sx - mx, sy - feet, part > 0 ? Math.min(1, .5 + part) : 0, part > 0);
+            double part = Math.max(0, (time - WEB) / (double) (PULL + SWING));
+            int[] hand = Body.swings(g, mx, feet, sx - mx, sy - feet, part > 0 ? Math.min(1, .6 + part) : 0, part > 0);
             if (part <= 0) Webs.shot(g, hand[0], hand[1], sx, sy, time / (double) WEB);
         } else {
             for (int i = 3; i > 0; i--) { g.setColor(i == 1 ? 0xC8C4D8 : 0x8A869A); g.fillRect(sx - side * (WIDE + i * 7) - 3, sy - 1 + i % 2 * 2, 8, 1); }
@@ -403,42 +430,60 @@ final class Hurl {
 
     // ---- the sling: in the leap (a direction twice) ----------------------------------------------------------
 
-    private static final int LEAPS = 13, FROM = 70, UNTIL = 460, SLINGS = 150, ROPE = 60;
+    private static final int LEAPS = 13, FROM = 40, UNTIL = 760, SLINGS = 200, ROPE = 60;
     private static int leapt = 9999, lastState, meY0;
     private static boolean slung;
     private static double meX, meY, meUp, angle, spin, rope, slack;
 
-    /** Does he leap now, with something beside him to take along and someone ahead? The right moment is short. */
-    private static void leap(int ms) throws ReflectiveOperationException {
-        int now = Game.num("aX", 0);
-        if (now == LEAPS && lastState != LEAPS) leapt = 0; else if (leapt < 9999) leapt += ms;
-        lastState = now;
-        if (slung || thing >= 0 || leapt < FROM || leapt > UNTIL || now != LEAPS && now != 19 && now != 71 && now != 8 && now != 10 || !Input.ownWeb() || Game.num("ak", 0) < 2 || Sense.danger()) return;
-        int px = Game.num("bb", 0), py = Game.num("bc", 0), way = Game.flag("U", false) ? 1 : -1;
+    /** The nearest bench, crate or cover he could take along from there, with someone on that side to sling it at; -1 = none (lid is set too). deep: how far below him it may stand. */
+    private static int pick(int px, int py, int way, int deep) throws ReflectiveOperationException {
         short[] tx = shorts("M"), ty = shorts("N");
         byte[] kinds = bytes("q"), state = bytes("r");
         int best = -1, least = SLINGS;
         lid = null;
         for (int i = 0, n = tx == null ? 0 : Math.min(Game.num("bW", 0), tx.length); i < n; i++) {
             int far = (int) Math.hypot(tx[i] - px, (ty[i] - py) / 2.0);
-            if (state[i] != 0 || kinds[i] < 0 || kinds[i] > 8 || far >= least || ty[i] < py - 50 || !Moves.open(px, tx[i], Math.min(py, ty[i]))) continue;
+            if (state[i] != 0 || kinds[i] < 0 || kinds[i] > 8 || far >= least || ty[i] < py - 50 || ty[i] > py + deep || !Moves.open(px, tx[i], Math.min(py, ty[i]))) continue;
             least = far;
             best = i;
         }
         for (int[] l : lids) {
             int far = (int) Math.hypot(l[0] - px, (l[1] - py) / 2.0);
-            if (l[2] == 0 && far < least && l[1] >= py - 50) { least = far; lid = l; best = 0; }
+            if (l[2] == 0 && far < least && l[1] >= py - 50 && l[1] <= py + deep) { least = far; lid = l; best = 0; }
         }
-        if (best < 0) return;
-        boolean someone = false;
+        if (best < 0) return -1;
         for (int i = 0; i < Moves.people(); i++) {
             int dx = way * (Moves.placeX(i) - px);
-            someone |= Moves.alive(i) && (Moves.standing(i) || i == 0 && Moves.boss()) && dx > 30 && dx < AIMS + 80 && Math.abs(Moves.placeY(i) - (lid != null ? lid[1] : ty[best])) < 60;
+            if (Moves.alive(i) && (Moves.standing(i) || i == 0 && Moves.boss()) && dx > 30 && dx < AIMS + 80 && Math.abs(Moves.placeY(i) - (lid != null ? lid[1] : ty[best])) < 60) return best;
         }
-        if (!someone) { lid = null; return; }
-        Prompts.offer("Sling the " + (lid != null ? "manhole cover" : name(kinds[best])), Moves.webButton());
+        lid = null;
+        return -1;
+    }
+
+    /** For the lesson: is there something near him now that he could sling at someone? */
+    static boolean slings() throws ReflectiveOperationException {
+        if (Game.num("ak", 0) < 2 || !Venom.stands()) return false;
+        boolean yes = pick(Game.num("bb", 0), Game.num("bc", 0), Game.flag("U", false) ? 1 : -1, 60) >= 0;
+        lid = null;
+        return yes;
+    }
+
+    /** Does he leap now, or hang on a wall, with something near to take along and someone ahead? */
+    private static void leap(int ms) throws ReflectiveOperationException {
+        int now = Game.num("aX", 0);
+        if (now == LEAPS && lastState != LEAPS) leapt = 0; else if (leapt < 9999) leapt += ms;
+        lastState = now;
+        boolean wall = Body.hangs() && !Game.flag("S", false) && !Moves.busy();                     // from a wall he flips off it, and takes the thing along
+        if (slung || thing >= 0 || !wall && (leapt < FROM || leapt > UNTIL || now != LEAPS && now != 19 && now != 71 && now != 8 && now != 10) || !Input.ownWeb() || Game.num("ak", 0) < 2 || Sense.danger()) return;
+        int px = Game.num("bb", 0), py = Game.num("bc", 0), way = wall ? (Game.flag("T", false) ? 1 : -1) : Game.flag("U", false) ? 1 : -1, best = pick(px, py, way, wall ? 190 : 60);
+        if (best < 0) return;
+        short[] tx = shorts("M"), ty = shorts("N");
+        byte[] kinds = bytes("q");
+        Prompts.offer((wall ? "Flip and sling the " : "Sling the ") + (lid != null ? "manhole cover" : name(kinds[best])), Moves.webButton());
         if (!Buttons.web) { lid = null; return; }
         Buttons.used();
+        if (wall) { Game.setFlag("R", false); px += way * 6; }
+        drops = false;
         thing = best;
         kind = lid != null ? LID : kinds[best];
         look = lid != null ? 0 : shorts("L")[best];
@@ -457,7 +502,7 @@ final class Hurl {
         time = 0;
         meX = px;
         meY = py;
-        meUp = -190;
+        meUp = wall ? -230 : -190;
         angle = Math.atan2(side * (x - px), y - (py - 34));                                        // 0 = straight below his hands, forwards is more
         rope = slack = Math.hypot(x - px, y - (py - 34));
         spin = 1.5;
@@ -485,7 +530,7 @@ final class Hurl {
         if (time < WEB) return;
         rope += (ROPE - rope) * Math.min(1, s * 7);
         spin += (-Math.sin(angle) * 900 / rope + 26) * s;                                          // its weight, and his speed
-        spin = Math.max(-4, Math.min(13, spin));
+        spin = Math.max(-4, Math.min(9, spin));
         angle += spin * s;
         x = Body.inside(meX, meY - 34, meX + side * Math.sin(angle) * rope, kind == LID ? 12 : 16);
         y = Math.min(meY - 34 + Math.cos(angle) * rope, (ground > 0 ? ground : floor) - HALF[kind]);
@@ -495,7 +540,7 @@ final class Hurl {
             if (Moves.alive(i) && (boss || Moves.standing(i)) && spin > 3 && side * (Moves.placeX(i) - meX) > 14 && Math.abs(Moves.placeX(i) - x) < 26 && Math.abs(Moves.placeY(i) - 28 - y) < 44) { go(); return; }
         }
         double loop = angle % (Math.PI * 2);
-        if (spin > 2 && loop > 1.15 && loop < 2 || time > 1500 || lands && time > 900) go();
+        if (spin > 2 && loop > 1.15 && loop < 2 || time > 1700 || lands && time > 1100) go();
     }
 
     private static void go() throws ReflectiveOperationException {

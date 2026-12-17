@@ -4,7 +4,8 @@ import javax.microedition.lcdui.Graphics;
 
 /** One thorn or one tendril of the black suit: it grows along a line that bends, gets thinner and may curl up at its end. */
 final class Goo {
-    static final int DARK = 0x07070D, BODY = 0x12121E, RIM = 0x47476E, SHINE = 0xB4B4DC;
+    /** The colours of the suit itself, as it is in the game: its shadows, its dark blue, the blue of its edges, its light. */
+    static final int DARK = 0x040C1C, BODY = 0x0C2034, RIM = 0x1A4B78, SHINE = 0x286DB6;
 
     double x, y, angle, length, wide, bend, curl, sway;                                    // angles in degrees: 0 = right, 90 = up
     int since = -1, wait, enemy = -1, beat;

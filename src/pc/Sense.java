@@ -15,30 +15,31 @@ final class Sense {
 
     private static final int BOMB = 5, ON_THE_WEB = 99;                        // the game's number for it, and one it does not know
     private static final int WARNS = 210, CATCHES = 175, ROUND = 54;           // game pixels
-    private static final int REACHES = 60, SWING = 380;                        // thousandths of a second
+    private static final int REACHES = 60, SWING = 640;                        // thousandths of a second
 
     private static int danger = -1;                                            // what flies at him, in the game's list
     private static boolean catching, flying;
     private static Rockets.Rocket nextRocket;
     private static Rockets.Rocket rocket;                                      // the one on the web, or null for a bomb
     private static boolean near;
-    private static int time, x, y, side, startX, startY, sender, speedX, speedY, gone, state, meX, meY, floorY;
+    private static int time, x, y, side, startX, startY, sender, speedX, speedY, gone, state, meX, meY;
     private static boolean close;                                              // it is right in front of him: no time for a lasso
-    private static final int CLOSE = 96, QUICK = 210;
+    private static final int CLOSE = 96, QUICK = 360;
     private static int swing() { return close ? QUICK : SWING; }
-    private static final int STANDS = 0, FLIES = 1, CLINGS = 2, HAULS = 170, DOWN = 240;
+    private static final int STANDS = 0, FLIES = 1;
     private static double from;
 
-    static boolean busy() { return catching; }
-    static boolean drawing() { return catching || near || (Chiefs.warns() || Foes.warns() || Bosses.warns()); }
+    static boolean busy() { return catching || leaps >= 0; }
+    static boolean drawing() { return catching || leaps >= 0 || near || (Chiefs.warns() || Foes.warns() || Bosses.warns()); }
     /** Something he can send back is on its way to him. */
     static boolean danger() { return near; }
-    static void clear() { danger = -1; near = false; rocket = null; catching = flying = false; }
+    static void clear() { danger = -1; near = false; rocket = null; catching = flying = false; leaps = -1; }
 
     static void step(int ms) throws ReflectiveOperationException {
         danger = -1;
         near = false;
         nextRocket = null;
+        if (leaps >= 0) { dodges(ms); return; }
         short[] px = Moves.flyingX(), py = Moves.flyingY();
         short[][] speed = Moves.flyingSpeed();
         byte[] kind = Moves.flyingKind();
@@ -68,9 +69,11 @@ final class Sense {
         int now = Game.num("aX", 0);
         if (now >= 43 && now <= 49 || now == 66 || now == 67) return;          // he lies on the floor
         if (nearest > CATCHES) return;
-        Prompts.offer(Body.hangs() ? "Web it down" : "Send it back", Moves.webButton());
+        boolean hangs = Body.hangs();
+        Prompts.offer(hangs ? "Leap clear" : "Send it back", Moves.webButton());
         if (!Buttons.web && (Input.ownWeb() || !Moves.actionPressed())) return;
         if (nearest < LATE) { late(px, py, speed, kind); return; }
+        if (hangs) { away(nextRocket != null ? (int) nextRocket.y : py[danger]); return; }        // no room to swing it there: he gets out of its way
         Buttons.used();
         catching = true;
         time = 0;
@@ -78,7 +81,7 @@ final class Sense {
         rocket = nextRocket;
         if (rocket != null) {
             rocket.held = true;
-            rocket.turn = rocket.vx < 0 ? Math.PI : 0;
+            rocket.turn = Math.atan2(rocket.vy, rocket.vx);
             x = startX = (int) rocket.x;
             y = startY = (int) rocket.y;
             sender = Rockets.man(rocket);
@@ -96,16 +99,61 @@ final class Sense {
         Game.run("g", 7);
         meX = mx;
         meY = Game.num("bc", 0);
-        if (Body.hangs()) {                                           // there is no room to swing it: he webs it with both hands and tears it down
-            state = CLINGS;
-            floorY = Moves.floorBelow(x, Math.max(y, 1));
-            if (floorY < 0 || floorY - y > 420) floorY = y + 420;
-            return;
-        }
+
         state = now <= 7 || now == 12 || now == 40 ? STANDS : FLIES;
         close = Math.abs(x - mx) < CLOSE;
         Fury.face(side);
         Body.hold();
+    }
+
+    // ---- out of its way: from a wall or a ceiling ------------------------------------------------------------
+
+    private static final int LEAP = 480;
+    private static int leaps = -1, leapSide;
+    private static boolean leapOver;
+    private static double leapX, leapY, leapVX, leapVY;
+
+    /** He pushes himself off and flies over it, or, when it comes in higher or there is no room above him, under it. */
+    private static void away(int itsY) throws ReflectiveOperationException {
+        boolean ceiling = Game.flag("S", false);
+        int mx = Game.num("bb", 0), my = Game.num("bc", 0);
+        leapSide = ceiling ? (Game.flag("U", false) ? 1 : -1) : Game.flag("T", false) ? 1 : -1;        // away from the wall
+        if (Moves.solid(mx + leapSide * 60, my - 26)) leapSide = ceiling ? -leapSide : leapSide;
+        leapOver = !ceiling && itsY >= my - 34 && !Moves.solid(mx + leapSide * 30, my - 110) && !Moves.solid(mx, my - 96);
+        leapX = mx + (ceiling ? 0 : leapSide * 6);
+        leapY = ceiling ? my + 50 : my;
+        leapVX = leapSide * 210;
+        leapVY = leapOver ? -330 : 150;
+        Game.setFlag("R", false);
+        Game.setFlag("S", false);
+        near = false;
+        danger = -1;
+        if (nextRocket != null) nextRocket.lost = true;
+        leaps = 0;
+        Fury.face(leapSide);
+        Body.hold();
+        Moves.place((int) leapX, (int) leapY);
+        Game.run("g", 8);
+    }
+
+    /** While he is rolled up nothing hits him; then he falls, and lands on his feet. */
+    private static void dodges(int ms) throws ReflectiveOperationException {
+        leaps += ms;
+        if (Game.num("aX", 0) != Venom.HELD && Game.num("aX", 0) != 19) { leaps = -1; return; }
+        double s = ms / 1000.0;
+        leapVY += 900 * s;
+        leapX = Body.inside(leapX, leapY - 26, leapX + leapVX * s, 16);
+        double to = leapY + leapVY * s;
+        if (leapVY < 0 && Moves.solid((int) leapX, (int) to - 54)) { to = leapY; leapVY = 0; }
+        int ground = leapVY > 0 ? Bodies.floor((int) leapX, (int) leapY - 8) : -1;
+        boolean lands = ground > 0 && to >= ground;
+        leapY = lands ? ground : to;
+        Body.hold();
+        Moves.place((int) Math.round(leapX), (int) Math.round(leapY));
+        if (leaps < LEAP && !lands) return;
+        leaps = -1;
+        if (lands) { Game.run("l", 6); Game.setNum("bk", 0); Moves.dust((int) leapX, ground); }
+        else { Game.run("l", 19); Game.setNum("bk", 19); }
     }
 
     private static final int LATE = 40;
@@ -139,7 +187,7 @@ final class Sense {
         int i = find(px, py, kind, count);
         time += ms;
         if (i < 0 && (rocket == null || !Rockets.all.contains(rocket))) { done(false); return; }
-        if (state == CLINGS) { down(ms, px, py, speed, kind, i); return; }
+
         if (Game.num("aX", 0) != Venom.HELD) Body.hold();
         Body.hold();
         part = Math.max(0, Math.min(1, (time - REACHES) / (double) swing()));
@@ -166,7 +214,7 @@ final class Sense {
         y = (int) Math.round(Body.below(x, my, y, 8));
         if (rocket != null) {
             double goX = x - rocket.x, goY = y - rocket.y;
-            if (Math.hypot(goX, goY) > 1.5) toward(part > .85 ? (side > 0 ? 0 : Math.PI) : Math.atan2(goY, goX), ms * .022);
+            if (Math.hypot(goX, goY) > 1.5) toward(part > .85 ? (side > 0 ? 0 : Math.PI) : Math.atan2(goY, goX), ms * .015);
             rocket.x = x;
             rocket.y = y;
             if (part < 1) return;
@@ -186,39 +234,6 @@ final class Sense {
         kind[i] = BOMB;
         let(px, py, speed, i);
         done(true);
-    }
-
-    /** From a wall or a ceiling: a tug with both hands, and it flies down and blows up on the floor, whoever stands there. */
-    private static void down(int ms, short[] px, short[] py, short[][] speed, byte[] kind, int i) throws ReflectiveOperationException {
-        Body.clings(meX, meY);
-        if (time > REACHES + HAULS) {
-            double fall = (time - REACHES - HAULS) / (double) DOWN;
-            if (time - ms <= REACHES + HAULS) Game.run("g", 7);
-            y = (int) Math.round(startY + (floorY - 6 - startY) * Math.min(1, fall * fall));
-            x = startX;
-        } else {
-            x = startX + (time > REACHES ? time / 25 % 2 * 2 - 1 : 0);
-        }
-        boolean there = y >= floorY - 8;
-        if (rocket != null) {
-            toward(time > REACHES + HAULS ? Math.PI / 2 : rocket.turn, ms * .02);
-            rocket.x = x;
-            rocket.y = y;
-            if (!there) return;
-            rocket.held = false;
-            rocket.returned = true;
-            Rockets.blast(rocket);
-            done(false);
-            return;
-        }
-        speed[0][i] = speed[1][i] = 0;
-        px[i] = (short) x;
-        py[i] = (short) y;
-        if (!there) return;
-        kind[i] = BOMB;
-        Moves.flyingTime()[i] = 0;                                             // the game's own explosion, there
-        for (int n = 0; n < Moves.people(); n++) if (Moves.alive(n) && Math.abs(Moves.placeX(n) - x) < 60 && Math.abs(Moves.placeY(n) - y) < 45) Moves.struck(n, Moves.placeX(n) >= x ? 1 : -1, true);
-        done(false);
     }
 
     /** Its nose turns that way, not all at once. */
@@ -292,12 +307,14 @@ final class Sense {
                 }
             }
         }
+        if (leaps >= 0) {                                                                         // rolled up, over it or under it, and open again for the ground
+            double p = Math.min(1, leaps / (double) LEAP), roll = p * p * (3 - 2 * p);
+            Body.flips(g, Game.num("bb", 0) - left, Game.num("bc", 0) - top, leapSide, leapSide * (leapOver ? 1 : -1) * roll * Math.PI * 2, p > .75 ? (p - .75) / .25 : p < .15 ? 1 - p / .15 : 0, 0, 0, false);
+        }
         if (!catching) return;
         double out = Math.min(1, time / (double) REACHES);
         int mx = Game.num("bb", 0) - left, feet = Game.num("bc", 0) - top, sx = x - left, sy = y - top;
-        if (state == CLINGS) {
-            Body.cling(g, left, top, sx, sy, time > REACHES + HAULS + 60 ? 0 : out, time > REACHES && time < REACHES + HAULS + 60 ? time - REACHES : 0, 4);
-        } else if (state == STANDS) {
+        if (state == STANDS) {
             double tx = sx - mx, ty = sy - feet;
             if (Math.abs(tx) > 60) { ty += 42; ty = ty * 60 / Math.abs(tx) - 42; tx = Math.signum(tx) * 60; }
             int[] hand = Body.swings(g, mx, feet, tx, ty, part > 0 ? Math.min(1, .4 + part) : .2, false);

@@ -139,6 +139,9 @@ public final class Prompts {
         return w;
     }
 
+    /** One button for a page of the menu; returns its width. */
+    static int picture(Graphics g, int b, int x, int y) { return button(g, b, true, x, y, true); }
+
     private static int button(Graphics g, int b, boolean lit, int x, int y, boolean together) {
         special = b == WEB ? "web" : b == FINISH ? "takedown" : b == UP && (together || kickUp()) ? "up" : "";
         int w = Game.button(g, b % 5, lit, x, y);

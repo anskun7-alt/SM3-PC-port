@@ -15,6 +15,7 @@ import java.lang.reflect.Field;
  *   A A D      two hits and a web right in his face;
  *   A A A D    three hits, then he is webbed to the next wall (black suit: smashed into it);
  *   A A A A D  four hits, then over the head and onto the ground.
+ * More of them in pc.Combos. The blows follow one another also with nobody there.
  *
  * The web ball: on the phone it flew a fixed, short way. Now it flies until it meets something or
  * leaves the screen, and it is aimed: at the next enemy in front of him, or, with nobody there and no
@@ -53,6 +54,9 @@ final class Buttons {
     /** Either of the two: a takedown works with both. */
     static boolean takedown() { return web || finisher; }
 
+    /** Between two moves: a press that was meant for the one before is forgotten. */
+    static void hush() { web = finisher = false; webAgo = finishAgo = 999; }
+
     static void clear() { web = punch = finisher = false; close = target = -1; }
 
     /** At the start of a picture: what was pressed since the last one? */
@@ -61,7 +65,7 @@ final class Buttons {
         finishAgo = Math.min(999, finishAgo + ms);
         if (Input.webPressed()) { web = true; webFor = webAgo = 0; } else if (web && (webFor += ms) > (hits() > 0 ? 700 : 260)) web = false;
         if (Input.finishPressed()) { finisher = true; finishFor = finishAgo = 0; } else if (finisher && (finishFor += ms) > 300) finisher = false;
-        if (Input.punchPressed()) { punch = true; punchFor = 0; } else if (punch && (punchFor += ms) > 300) punch = false;
+        if (Input.punchPressed()) { punch = true; punchFor = 0; } else if (punch && (punchFor += ms) > (hits() > 0 ? 600 : 300)) punch = false;
     }
 
     /** At the end of a picture: what no move has used. free = no move of ours is going on. */
@@ -93,7 +97,14 @@ final class Buttons {
     private static void punch(Object canvas, Field keysPressed, boolean asked) throws ReflectiveOperationException {
         int now = Game.num("aX", 0);
         if (hits() > 0 && now != 12) return;                                   // in the middle of a blow: it waits for the end of it
-        if (air(now) || now == 70 || now == WIND_UP || now == OUT || now == 12 && Game.num("br", -1) < 0) return;
+        if (air(now) || now == 70 || now == WIND_UP || now == OUT) return;
+        if (now == 12 && Game.num("ak", 0) != 1) {                             // the row goes on, also with nobody there (the game itself often misses the press when it comes early)
+            punch = false;
+            int next = new int[] {HIT, 36, 26, 30, HIT}[hits()];
+            Game.run("l", next);
+            Game.setNum("bk", next + 1);
+            return;
+        }
         if (Game.flag("R", false) && !ground(now)) { punch = false; return; }
         punch = false;
         if (!asked) return;
@@ -203,14 +214,22 @@ final class Buttons {
         if (flies && !flew) {
             clock[WEB_CLOCK * 8 + LEFT] = 120;
             target = Moves.ahead(Game.flag("ac", false) ? 1 : -1, true);
+            if (glides(x)) target = 0;
             ballX = x;
         } else if (flies && target >= 0) {
             int rest = Moves.placeX(target) - x, step = Math.abs(x - ballX), y = Game.num("bA", 0), off = Moves.placeY(target) - 25 - y;
             ballX = x;
-            if (!Moves.canWeb(target) || (rest > 0) != Game.flag("ac", false)) target = -1;
+            if (!Moves.canWeb(target) && !(target == 0 && Moves.boss() && Moves.mood(0) == 2) || (rest > 0) != Game.flag("ac", false)) target = -1;
             else if (step > 0) Game.setNum("bA", y + Math.round(off * Math.min(1f, step / (float) Math.max(1, Math.abs(rest)))));
         }
         if (!flies) target = -1;
         flew = flies;
+    }
+
+    /** The Goblin in the air, on the side he shoots to and not too high: the ball goes up to him. */
+    private static boolean glides(int x) throws ReflectiveOperationException {
+        if (!Moves.boss() || Game.num("ak", 0) != 3 && Game.num("ak", 0) != 10 || Moves.mood(0) != 2) return false;
+        int rest = Moves.placeX(0) - x, up = Moves.placeY(0) - 25 - Game.num("bA", 0);
+        return Math.abs(rest) > 8 && (rest > 0) == Game.flag("ac", false) && Math.abs(rest) < 260 && Math.abs(up) < Math.abs(rest) * 1.3 + 30;
     }
 }

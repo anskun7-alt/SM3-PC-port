@@ -187,6 +187,7 @@ public final class PcMenu {
         g.setColor(0xB8C6E0);
         if (top > 0) for (int i = 0; i < 5; i++) g.drawLine(x - i, first - 6 + i, x + i, first - 6 + i);
         if (top + n < rows.size()) for (int i = 0; i < 5; i++) g.drawLine(x - i, last + 6 - i, x + i, last + 6 - i);
+        if (page.equals("moves of")) sheet(g);
         String hint = waitingFor != null ? word("ESC = keep it as it is") : rows.get(sel).hint;
         if (hint != null && !hint.isEmpty()) {
             Game.lettering(16);
@@ -356,7 +357,7 @@ public final class PcMenu {
         r.add(new Row(backWord(), "", PcMenu::back, null));
     }
 
-    private static final String[][] KEY_NAMES = {{"jump", "JUMP"}, {"action", "PUNCH"}, {"select", "WEB"}, {"takedown", "TAKEDOWN"}, {"back", "PAUSE"},
+    private static final String[][] KEY_NAMES = {{"jump", "JUMP"}, {"action", "PUNCH"}, {"select", "WEB"}, {"takedown", "TAKEDOWN"}, {"suit", "OTHER SUIT"}, {"back", "PAUSE"},
                                                  {"up", "UP"}, {"down", "DOWN"}, {"left", "LEFT"}, {"right", "RIGHT"}};
 
     private static void keys(List<Row> r) {
@@ -365,11 +366,11 @@ public final class PcMenu {
             r.add(new Row(word(k[1]) + ": " + (waiting ? word("PRESS A KEY") : Keys.chosen(k[0])),
                     word("Enter, then the key you want"), () -> waitingFor = "key " + k[0], null));
         }
-        r.add(new Row(word("USUAL KEYS"), word("A punch, D web, E takedown, S jump, Esc pause"), () -> { Keys.usual(); Input.changed(); }, null));
+        r.add(new Row(word("USUAL KEYS"), word("A punch, D web, E takedown, S jump, Q suit, Esc pause"), () -> { Keys.usual(); Input.changed(); }, null));
         r.add(new Row(backWord(), "", PcMenu::back, null));
     }
 
-    private static final String[][] PAD_NAMES = {{"jump", "JUMP"}, {"punch", "PUNCH"}, {"web", "WEB"}, {"finisher", "TAKEDOWN"}, {"pause", "PAUSE"}};
+    private static final String[][] PAD_NAMES = {{"jump", "JUMP"}, {"punch", "PUNCH"}, {"web", "WEB"}, {"finisher", "TAKEDOWN"}, {"suit", "OTHER SUIT"}, {"pause", "PAUSE"}};
 
     private static void pad(List<Row> r) {
         String kind = Input.controller().isEmpty() ? (Input.hintKind().equals("playstation") ? "playstation" : "xbox") : Input.controller();
@@ -387,22 +388,85 @@ public final class PcMenu {
 
     private static int movesOf;
 
-    /** Page name, then its moves: name, how it is done. [A] hands, [D] web, [J] jump, [T] takedown, [E] spikes; < > ^ v the directions. */
+    /** Page name, then its moves: name, the buttons, what it does, when it works. [A] hands, [D] web, [J] jump, [E] takedown, [Q] suit; < > ^ v the directions; " > " between two of them: and then. */
     private static final String[][][] MOVES = {
-        {{"HANDS"}, {"PUNCH AND KICK", "[A], up to four times in a row"}, {"KICK AWAY", "Dazed enemy: direction shown above you"}, {"PICK UP AND HIT", "[A] beside them"},
-            {"AIR PUNCH AND KICK", "In the air: [A], then [A] again"}, {"LEAP AT HIM", "Enemy some steps away: [A]"}, {"DIVE KICK", "In the air: v"}},
-        {{"WEBS"}, {"SHOOT A WEB", "[D], at any distance, also in the air"}, {"HOLD HIM ON THE WEB", "[D] twice"}, {"THROW OVER THE HEAD", "[D] twice, then away from him"},
-            {"YANK", "Away from him + [D]"}, {"SWING", "[J] in the air"}},
-        {{"COMBOS"}, {"WEB IN THE FACE", "[A] [A] [D]"}, {"TO THE WALL", "[A] [A] [A] [D]"}, {"OVER THE HEAD", "[A] [A] [A] [A] [D]"}},
-        {{"BOTH SUITS"}, {"SUPLEX", "Beside an enemy: [E]"}, {"LEG SWEEP", "Enemies beside you: v + [E]"}, {"THROW A BENCH", "Beside a bench, crate or bin: [E]"}, {"GROUND SLAM", "In the air: v + [D]"}, {"THROW AT THEM", "Webbed enemy, others behind: towards + [D]"}, {"THROW BACK", "Enemy behind you: away + [D]"},
-            {"SEND IT BACK", "Rocket or bomb close: [D]"}},
-        {{"RED SUIT"}, {"WEB BLAST", "Full WEB bar: ^ + [E]"}, {"WEB TO THE WALL", "Webbed enemy: towards him + [D]"}, {"WEB HIM UP", "Dazed enemy in front: [T]"}, {"CEILING TAKEDOWN", "Under a ceiling, enemy below: [T]"},
-            {"HANG FROM A LAMP", "Webbed enemy near a lamp: ^ + [D]"}},
-        {{"BLACK SUIT"}, {"VENOM SPIKES", "Full SPIKES bar, in the air: [D] + [E]"}, {"SPIKE BURST", "Full SPIKES bar: ^ + [E]"}, {"RAGE", "Full RAGE bar: left or right + [E]"}, {"GROUND POUND", "Dazed enemy in front: v + [T]"}, {"SMASH AND WEB TO THE WALL", "Webbed enemy: towards him + [D]"}, {"CEILING SMASH", "Under a ceiling, enemy below: [T]"}},
-        {{"MORE MOVES"}, {"SLIDE THROUGH", "Surrounded or charged at: v + [E]"}, {"JUMP OVER THE BULL", "He lowers his head and runs: [J]"}, {"SWING HIM ROUND", "Webbed enemy, others near: v + [D]"},
-            {"TAKE HIS WEAPON", "Armed enemy near: ^ + [D]"}, {"SLING A THING", "Leap (a direction twice) beside a thing: [D]"}},
-        {{"BOSSES"}, {"THE GOBLIN", "Throw his razor bats back: ^ + [D]"}, {"SANDMAN", "Break a pipe or bottle near him: ^ + [D]"}, {"OUT OF THE SAND", "< > quickly, then ^ + [D]"},
-            {"VENOM", "Pick up the rods: [E]. Strike them: ^ + [E]"}, {"THE END", "A rod at each mark: v + [D]. Then [E]"}},
+        {{"HANDS"},
+            {"PUNCH AND KICK", "[A] > [A] > [A] > [A]", "Four blows. The last one throws him off his feet.", "It works without an enemy too: the row keeps going."},
+            {"LEAP AT HIM", "[A]", "He leaps at an enemy who stands some steps away.", ""},
+            {"AIR PUNCH AND KICK", "[J] > [A] > [A]", "Two blows in the air.", ""},
+            {"DIVE KICK", "[J] > v", "Straight down, feet first.", ""},
+            {"SWING KICK", "[J] > [J] > [A]", "Out of a swing, with both feet. In the black suit it is the swing smash.", "While he swings on a web."},
+            {"TURN TO THE OTHER SIDE", "< > <", "He leaps that way.", ""},
+            {"KICK AWAY", "^ + [A]", "Kicks a dazed enemy away, or up into the air.", "The enemy is dazed. The buttons are shown above you."},
+        },
+        {{"WEBS"},
+            {"SHOOT A WEB", "[D]", "A web at the nearest enemy, as far as you can see. Also in the air.", ""},
+            {"TAKE HOLD OF HIM", "[D] > [D]", "He holds a webbed enemy on the web. All the throws below start here.", "The enemy is webbed."},
+            {"WEB TO THE WALL", "> + [D]", "Two web balls carry him to the wall ahead and keep him there.", "You hold him, and a wall is near."},
+            {"THROW AT THEM", "> + [D]", "He flies into the others and knocks them down.", "You hold him, and others stand in that direction."},
+            {"YANK", "< + [D]", "He is pulled past you.", "You hold him. Away from him."},
+            {"OVER THE HEAD", "[D] > [D] > <", "Swings him over your head into the ground.", ""},
+            {"SWING HIM ROUND", "v + [D]", "Round and round on the web: whoever is near falls.", "You hold him, and others are near."},
+            {"WEB HIS FEET", "v + [D]", "For the big ones: his feet stick to the ground. Hit him until he tears loose.", "A big man or a gang leader. Every blow loosens the web a little."},
+            {"WEB HIM UP", "[E]", "Web balls grow over him until he lies there for the police.", "Red suit. The enemy is dazed and weak."},
+            {"SWING", "[J] > [J]", "Swings on a web. [D] in the swing webs the next enemy.", ""},
+        },
+        {{"COMBOS"},
+            {"SPIDER STING", "[A] > [A] > ^ + [A]", "An uppercut that carries both up into the air.", ""},
+            {"FLIP KICK", "[A] > [A] > < + [A]", "He jumps off the enemy with a somersault backwards.", "Away from him."},
+            {"MAXIMUM SPIDER", "[A] > [A] > [A] > [A] > [E]", "He darts from one enemy to the next and hits them all. In the black suit: the symbiote storm.", "After it he is tired, and it needs some seconds. The black suit takes some health."},
+            {"WEB STRIKE", "> + [E]", "Two webs, and he pulls himself at the enemy, feet first. Also at the Goblin in the air.", "An enemy some steps away."},
+            {"WEB IN THE FACE", "[A] > [A] > [D]", "The enemy cannot see for a moment.", ""},
+            {"COMBO TO THE WALL", "[A] > [A] > [A] > [D]", "To the next wall. With nobody there: a volley of webs.", ""},
+            {"COMBO OVER THE HEAD", "[A] > [A] > [A] > [A] > [D]", "Over your head into the ground. With nobody there: the web whip.", ""},
+        },
+        {{"BOTH SUITS"},
+            {"SUPLEX", "[E]", "Over his back, head first. Whoever lies where he lands falls too.", "Beside him, and he is dazed, webbed, or below half his strength. A strong one hits back. The big ones are too heavy. The red suit leaves him in a web."},
+            {"LEG SWEEP", "v + [E]", "One turn low over the ground: everyone beside you falls.", ""},
+            {"SLIDE THROUGH", "v + [E]", "Between his legs to the other side.", "You are surrounded, or somebody runs at you."},
+            {"TAKE HIS WEAPON", "^ + [D]", "His weapon flies off. After that he fights with his fists.", "An armed enemy near you."},
+            {"GROUND SLAM", "[J] > v + [D]", "A web to the ground and down: the blow knocks everyone near over.", ""},
+            {"THROW A THING", "[E]", "A bench, a crate, a bin, a manhole cover: webbed, over your head and at them.", "You stand beside it. < or > chooses the side."},
+            {"LEAP AND SLING", "> > > > [D]", "In the leap he webs the nearest thing, pulls it to him and slings it at them. Also from a wall, with a flip.", "A thing is near."},
+            {"SEND IT BACK", "[D]", "A rocket or a bomb on the web, round, and back to the sender.", "The spider-sense shows. Not too late!"},
+            {"LEAP CLEAR", "[D]", "Over or under the rocket and down to the ground.", "On a wall or a ceiling, when the spider-sense shows."},
+            {"LET YOURSELF DOWN", "v + [D]", "Slowly down on the web, head first, until [E] reaches somebody.", "Under a high ceiling. Who sees you shoots the web."},
+            {"CEILING TAKEDOWN", "[E]", "Pulls him up and leaves him hanging. In the black suit it is the ceiling smash.", "An enemy below who has not seen you. The strong ones pull YOU down."},
+        },
+        {{"RED SUIT"},
+            {"WEB YANK", "[E]", "He pulls someone far away under himself, flips over him and webs him to the ground.", "An enemy some steps away, nobody close."},
+            {"TWO AT ONCE", "[E]", "A leap, one web for each, and their heads meet under him.", "One enemy on each side, some steps away."},
+            {"SPIDER-SENSE", "[E]", "He bends back under the blow, then one push sends the man down the street.", "At the very moment an enemy beside you strikes."},
+            {"OVER HIS BACK", "[A] > [A] > [A] > [E]", "He vaults over him, pulls his legs away from behind and webs him.", ""},
+            {"WEBBED TO THE GROUND", "", "Whoever has less than half his strength stays there. The others tear loose after a while: hit them before that.", ""},
+            {"WEB BLAST", "^ + [E]", "Webs everyone around at once.", "The WEB bar is full."},
+            {"HANG FROM A LAMP", "^ + [D]", "He hangs from the street lamp.", "You hold him near a lamp."},
+            {"CHANGE THE SUIT", "[Q]", "The black one creeps up his leg and closes over him.", "Only when the story is finished."},
+        },
+        {{"BLACK SUIT"},
+            {"HITS GIVE HEALTH", "", "The black suit takes a little health all the time. Every hit gives some of it back.", ""},
+            {"VENOM SPIKES", "[J] > [D] + [E]", "His fist hits the ground and spikes shoot up under everyone near.", "In the air, and the SPIKES bar is full."},
+            {"SPIKE BURST", "^ + [E]", "Webs them, pulls them in, and spikes shoot out of him.", "The SPIKES bar is full."},
+            {"SPIKES ALL AROUND", "^ + [E]", "Nobody is pulled: the spikes come at once, out of him and out of the ground.", "The SPIKES bar is full and two or more stand close around you."},
+            {"RAGE", "> + [E]", "A storm of blows that hit everyone around.", "The RAGE bar is full. Afterwards he is out of breath."},
+            {"GROUND POUND", "v + [E]", "He beats him into the ground.", "The enemy is dazed and weak."},
+            {"TEAR HIM DOWN", "[J] > [J] > [D]", "Out of the swing he tears an enemy off his feet.", "While he swings on a web."},
+            {"CHANGE THE SUIT", "[Q]", "He tears the black one off and throws it away.", "Only when the story is finished."},
+        },
+        {{"BOSSES"},
+            {"GOBLIN IN THE AIR", "[E]", "Web strike: up to him and both feet into him. Or web him on his glider with [D]: then he cannot move and is open.", "He is near you in the air."},
+            {"HIS RAZOR BATS", "[A]", "Strike one away. For the second one there is no time: jump. One may come from behind.", "^ + [D] throws one back: that only throws him off his balance."},
+            {"HIS BOMBS", "[D]", "Send them back, or get well away: the blast reaches further than the bomb.", ""},
+            {"HIS GLIDER", "[J]", "He howls, the blades come out, and he charges. Get out of the line: then he hits the roof and is open.", "If he catches you: [A] four times, or he throws you down."},
+            {"HIS FIRE", "", "The flame turns slowly after you. Over it, behind him, or far away.", ""},
+            {"DO NOT SUPLEX HIM", "", "He flies up with you and slams you into the ground.", ""},
+            {"HIS BOMB IN THE CITY", "", "One minute to beat him. When it goes off, the houses fall and the mission is lost.", "He sets it when he is hurt."},
+            {"SANDMAN", "^ + [D]", "Break a pipe or a pump near him: wet, he can be hurt.", ""},
+            {"OUT OF THE SAND", "< > < >", "Quickly, left and right. Then ^ + [D] pulls you out, or v + [D] washes the sand off.", ""},
+            {"VENOM", "^ + [E]", "Strike the rods together: he cannot stand the noise.", "Pick them up first with [E]."},
+            {"THE END", "v + [D]", "Drive a rod into the ground at each of the four marks. Then strike them with [E].", ""},
+            {"THE BULL", "[J]", "A big man lowers his head and runs. Nothing stops him: jump, or slide through with v + [E].", ""},
+        },
     };
 
     private static void moves(List<Row> r) {
@@ -416,14 +480,65 @@ public final class PcMenu {
 
     private static void movesOf(List<Row> r) {
         String[][] all = MOVES[movesOf];
-        for (int i = 1; i < all.length; i++) r.add(new Row(all[i][0], buttons(all[i][1]), () -> { }, null));
+        boolean room = Window.width() >= ROOM;
+        for (int i = 1; i < all.length; i++) r.add(new Row(all[i][0], room ? "" : buttons(all[i][1].isEmpty() ? all[i][2] : all[i][1]), () -> { }, null));
         r.add(new Row(backWord(), "", PcMenu::back, null));
+    }
+
+    private static final int ROOM = 400;                                                    // so wide the picture must be to have the page beside the list
+
+    /** Beside the list: the move picked, its buttons as they are on the keyboard or the controller in use, what it does and when. */
+    private static void sheet(Graphics g) {
+        String[][] all = MOVES[movesOf];
+        if (Window.width() < ROOM || sel + 1 >= all.length) return;
+        String[] m = all[sel + 1];
+        int left = 14, wide = Math.min(232, Window.width() - 214), y = 20, bottom = Game.num("w", Window.H - 28) - 8;
+        for (int i = 0; i < bottom - y + 8; i++) { g.setColor(i < 22 ? 0x0C3C86 : 0x0A1428); g.fillRect(left - 6, y - 4 + i, wide + 12, 1); }
+        g.setColor(0x5C8CD0);
+        g.drawRect(left - 6, y - 4, wide + 11, bottom - y + 8);
+        Game.lettering(16);
+        int line = Game.lineHeight() + 2;
+        Game.write(g, m[0], left, y + 2, 20);
+        String kind = Input.hintKind(), device = kind.equals("xbox") ? "XBOX" : kind.equals("playstation") ? "PLAYSTATION" : kind.equals("keyboard") ? "KEYBOARD" : "";
+        Game.write(g, device, left + wide, y + 2, 24);
+        y += 34;
+        if (!m[1].isEmpty()) y = written(g, m[1], left, y, wide, line + 6, true) + 12;
+        y = written(g, m[2], left, y, wide, line, false) + 10;
+        if (!m[3].isEmpty()) { g.setColor(0x5C8CD0); g.fillRect(left, y - 8, wide, 1); written(g, m[3], left, y, wide, line, false); }
+    }
+
+    /** Words and buttons, one after the other, in as many lines as they need. Returns where the next line would be. */
+    private static int written(Graphics g, String text, int left, int y, int wide, int line, boolean keys) {
+        int x = left, gap = Game.textWidth("a") / 2 + 2, half = Game.lineHeight() / 2;
+        String[] words = text.split(" ");
+        for (int i = 0; i < words.length; i++) {
+            String w = words[i], tail = "";
+            boolean then = keys && w.equals(">") && i > 0 && i + 1 < words.length && words[i - 1].startsWith("[") | words[i - 1].equals(">") && i > 1 && !words[i - 2].equals(">") | "v^<".contains(words[i - 1]) && words[i + 1].startsWith("[");
+            if (w.length() > 3 && w.startsWith("[")) { tail = w.substring(3); w = w.substring(0, 3); }
+            if (w.length() == 2 && "<>^v".indexOf(w.charAt(0)) >= 0) { tail = w.substring(1); w = w.substring(0, 1); }
+            int button = then ? -1 : w.equals("[A]") ? Prompts.ACTION : w.equals("[D]") ? Moves.webButton() : w.equals("[E]") ? Prompts.FINISH
+                    : w.equals("^") ? Prompts.UP : w.equals("v") ? Prompts.DOWN : w.equals("<") ? Prompts.LEFT : w.equals(">") ? Prompts.RIGHT : -1;
+            String key = w.equals("[J]") ? Input.label("jump") : w.equals("[Q]") ? Input.label("suit") : null;
+            int size = then ? 7 : button >= 0 ? Prompts.picture(null, button, 0, 0) : key != null ? Game.textWidth(key) + 8 : Game.textWidth(w);
+            int full = size + (tail.isEmpty() ? 0 : Game.textWidth(tail) + 1);
+            if (x > left && x + full > left + wide) { x = left; y += line; }
+            if (then) { g.setColor(0x9CC0F4); for (int n = 0; n < 4; n++) g.fillRect(x + n, y + half - 3 + n, 2, 7 - 2 * n); }
+            else if (button >= 0) Prompts.picture(g, button, x, y + half);
+            else if (key != null) {
+                g.setColor(0xE8EEF8);
+                g.drawRect(x, y - 2, size - 1, 2 * half + 3);
+                Game.write(g, key, x + 4, y, 20);
+            } else Game.write(g, w, x, y, 20);
+            if (!tail.isEmpty()) Game.write(g, tail, x + size + 1, y, 20);
+            x += full + gap;
+        }
+        return y + line;
     }
 
     /** The player's own buttons in a line of the guide; the arrows are the game's small pictures. */
     private static String buttons(String how) {
         String web = Input.label(Input.ownWeb() ? "web" : "action");
-        return how.replace("[A]", Input.label("action")).replace("[D]", web).replace("[J]", Input.label("jump"))
+        return how.replace(" > [", ", [").replace("[Q]", Input.label("suit")).replace("[A]", Input.label("action")).replace("[D]", web).replace("[J]", Input.label("jump"))
                 .replace("[T]", Input.padShown() && Input.ownWeb() ? Input.label("takedown") : web).replace("[E]", Input.label("takedown"))
                 .replace("v + ", "\u00B3 + ").replace("^ + ", "\u00B2 + ").replaceAll(": v$", ": \u00B3");
     }

@@ -156,7 +156,7 @@ final class Venom {
     }
 
     /** Someone who stands on this floor, and whom the story does not need. */
-    private static boolean stabbed(int i) throws ReflectiveOperationException { return stabbed(i, y, 12); }
+    private static boolean stabbed(int i) throws ReflectiveOperationException { return stabbed(i, y, 30); }
 
     static boolean stabbed(int i, int y, int high) throws ReflectiveOperationException {
         if (!Moves.alive(i) || Math.abs(Moves.placeY(i) - y) > high || Game.num("ak", 0) == 4 && i == 3) return false;

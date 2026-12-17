@@ -23,10 +23,7 @@ public class Image {
         if (hasButtons == null) hasButtons = !made && pc.KeyArt.showsButtons(pixels);
         if (!hasButtons) {
             if (pc.Troopers.dyes(this)) return pc.Troopers.copy(pixels, pixels, 1);
-            int much = made ? 0 : pc.Blood.on(pixels);
-            if (much == 0) return pixels;
-            if (bloodMuch != much || bloody == null) { bloody = pc.Blood.copy(pixels, pixels, 1, much); bloodMuch = much; }
-            return bloody;
+            return pixels;
         }
         String now = pc.Input.hintStamp() + (pixels.getWidth() == 52 ? pc.Prompts.buttonShown() : "");
         if (!now.equals(keyCopyFor)) {
@@ -57,17 +54,9 @@ public class Image {
             if (!name.isEmpty()) big = pc.Textures.enhanced(name, pixels, scale);
         }
         if (big != null && pc.Troopers.dyes(this)) return pc.Troopers.copy(pixels, big, scale);
-        int much = big == null ? 0 : pc.Blood.on(pixels);
-        if (much > 0) {
-            if (bloodyBigMuch != much || bloodyOf != big) { bloodyBig = pc.Blood.copy(pixels, big, scale, much); bloodyBigMuch = much; bloodyOf = big; }
-            return bloodyBig;
-        }
         // a picture of buttons shows the player's own buttons instead (unless hints are the phone's)
         return big != null && shown() != pixels ? null : big;
     }
-
-    private BufferedImage bloody, bloodyBig, bloodyOf;       // Spider-Man in the black suit after many blows (see pc.Blood)
-    private int bloodMuch, bloodyBigMuch;
 
     private BufferedImage bigSolid;       // the enhanced version without its see-through layer
     private final java.util.HashMap<Long, Boolean> solidParts = new java.util.HashMap<>();
@@ -80,7 +69,7 @@ public class Image {
      */
     BufferedImage solidPiece(int sx, int sy, int sw, int sh) {
         BufferedImage b = big;
-        if (b == null || sw <= 0 || sh <= 0 || pc.Troopers.dyes(this) || pc.Blood.on(pixels) > 0) return null;
+        if (b == null || sw <= 0 || sh <= 0 || pc.Troopers.dyes(this)) return null;
         long key = ((long) sx << 48) ^ ((long) sy << 32) ^ ((long) sw << 16) ^ sh;
         Boolean known = solidParts.get(key);
         if (known == null) {

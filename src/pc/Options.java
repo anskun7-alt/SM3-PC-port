@@ -54,8 +54,8 @@ public final class Options {
 
     public static final String[] WINDOWS = {"fit", "1280x720", "1600x900", "1920x1080", "2560x1440"};
     public static final String[] HINTS = {"auto", "keyboard", "xbox", "playstation", "original"};
-    public static final String[] PAD_ACTIONS = {"jump", "punch", "web", "finisher", "pause"};
-    private static final String[] PAD_USUAL = {"A", "X", "B", "Y", "START"};
+    public static final String[] PAD_ACTIONS = {"jump", "punch", "web", "finisher", "pause", "suit"};
+    private static final String[] PAD_USUAL = {"A", "X", "B", "Y", "START", "LB"};
 
     private static File file() { return Home.file("options.txt", "sm3.options"); }
 

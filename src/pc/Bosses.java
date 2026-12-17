@@ -34,9 +34,10 @@ final class Bosses {
     private static int last = -1, was, sort = -1, often, since, slam = -1, side, sx, sy, shown;
     private static String words;
 
-    static boolean busy() { return slam >= 0 || now != null && now.busy() || Final.busy(); }
+    static boolean busy() { return Ruin.on() || slam >= 0 || now != null && now.busy() || Final.busy(); }
     static boolean warns() { return now != null && now.warns() || Final.warns(); }
     static boolean drawing() { return now != null || Final.drawing(); }
+    /** Another level: none of them yet. */ static void afresh() { Ruin.afresh(); slam = -1; now = null; round = null; words = null; Final.begin(0); }
     static void clear() { slam = -1; }
 
     static void step(int ms, boolean free) throws ReflectiveOperationException {
@@ -49,6 +50,7 @@ final class Bosses {
             Final.begin(level);
         }
         if (now == null || !Moves.boss() || Game.num("U", 0) != 0 || Game.flag("aP", false)) return;
+        if (Ruin.on()) { Ruin.step(ms); return; }
         shown += ms;
         if (shown > 1500) words = null;
         since += ms;
@@ -174,6 +176,7 @@ final class Bosses {
     static void draw(Graphics g, int left, int top) {
         if (now == null || !Moves.boss()) return;
         try {
+            if (round != Moves.round() || Game.num("U", 0) != 0 || Game.flag("aP", false)) return;      // a new fight that has not begun, or they talk: nothing of the last one
             now.draw(g, left, top);
             Final.draw(g, left, top);
             if (slam >= 0) {

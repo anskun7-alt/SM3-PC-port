@@ -147,6 +147,51 @@ final class Body {
         Webs.shot(g, (int) (x + side * v[Puppet.HAND2_X]), (int) (feet + v[Puppet.HAND2_Y]), (int) tx, (int) ty + 5, part * .9 + (part >= 1 ? .1 : 0));
     }
 
+    /**
+     * The same stance, but web balls instead of strings: one after the other, from the left and from the right hand. Each one
+     * flies, and bursts on him. every: the time between two of them; flight: how long one is on its way; count: how many.
+     */
+    static void balls(Graphics g, double x, double feet, int side, int time, double tx, double ty, int every, int flight, int count) {
+        int n = Math.max(0, Math.min(count - 1, time / every)), in = time - n * every;
+        double kick = Math.exp(-in / 60.0), low = Math.max(0, Math.min(1, (ty - feet + 34) / 30)), beat = n % 2 == 0 ? kick : -kick;
+        double sx = 5 + 3 * low, sy = -38 + 5 * low, dx = Math.max(8, side * (tx - x) - sx), dy = ty - feet - sy, d = Math.hypot(dx, dy);
+        double[] v = {0, 1 - 2 * kick, -21, 8 + 8 * low, 14 + 12 * low, 18 + 16 * low, 4 + 14 * low, sx + dx / d * (18 + 4 * beat), sy + dy / d * (18 + 4 * beat), sx + dx / d * (18 - 4 * beat) - 2, sy + dy / d * (18 - 4 * beat) + 2,
+                15, 3, -13, 3, -1, -1, 1, 1, 4, 2.6, .9};
+        Puppet.draw(g, v, x, feet, side, 229, 116, true, true);
+        for (int i = 0; i < count; i++) {
+            double t = time - i * every;
+            if (t < 0 || t > flight + 120) continue;
+            int h = i % 2 * 2;
+            double hx = x + side * (v[Puppet.HAND_X + h] + 3), hy = feet + v[Puppet.HAND_Y + h], ex = tx, ey = ty + (i * 7 % 3 - 1) * 8, part = t / flight, turn = Math.atan2(ey - hy, ex - hx);
+            if (part < 1) {
+                double bx = hx + (ex - hx) * part, by = hy + (ey - hy) * part;
+                for (int k = 1; k <= 2; k++) if (Math.hypot(bx - hx, by - hy) > k * 10) Webs.put(g, Webs.DROP, bx - Math.cos(turn) * k * 10, by - Math.sin(turn) * k * 10 + (k == 1 ? 2 : -2), 1.1 - k * .2, t / 50);
+                Webs.put(g, Webs.BALL, bx, by, 1.15, turn);
+            } else {                                                                          // it bursts
+                double out = (t - flight) / 120;
+                for (int k = 0; k < 6; k++) { double a = k * Math.PI / 3 + i; Webs.put(g, Webs.DROP, ex + Math.cos(a) * 16 * out, ey + Math.sin(a) * 12 * out, 1.2 - out * .7, a); }
+            }
+        }
+    }
+
+    /** How much web has grown on the one the balls hit: a step with every ball, which spreads in a moment. 0 to 1. */
+    static double grown(int time, int every, int flight, int count) {
+        double sum = 0;
+        for (int i = 0; i < count; i++) { double in = Math.max(0, Math.min(1, (time - i * every - flight) / 110.0)); sum += 1 - (1 - in) * (1 - in); }
+        return sum / count;
+    }
+
+    /** Someone else pulls at his web: he flies after it, both arms stretched out, his legs behind him. */
+    static void pulled(Graphics g, double x, double feet, double tx, double ty) {
+        int side = tx >= x ? 1 : -1;
+        double dx = side * (tx - x), dy = ty - feet + 38, d = Math.max(1, Math.hypot(dx, dy)), ux = dx / d, uy = dy / d, lean = Math.toDegrees(Math.atan2(ux, -uy));
+        lean = Math.min(130, lean);
+        double[] v = {0, 0, -24,   lean * .5, lean * .62, lean * .74, lean * .5,   ux * 20 + 6, -38 + uy * 20 + 4, ux * 18 + 3, -38 + uy * 18 + 8,
+                -14 * ux, -24 + 22 * Math.max(.2, 1 - uy) - 8 * uy, -20 * ux, -24 + 18 * Math.max(.2, 1 - uy) - 12 * uy,   -1, -1, 1, 1,   4, 2.6, .9};
+        Puppet.draw(g, v, x, feet, side, 229, 116, true, true);
+        Webs.string(g, (int) (x + side * v[Puppet.HAND_X]), (int) (feet + v[Puppet.HAND_Y]), (int) tx, (int) ty);
+    }
+
     /** Does he hang on a wall or under a ceiling, and not move? */
     static boolean hangs() {
         int now = Game.num("aX", 0);

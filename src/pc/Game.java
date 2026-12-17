@@ -395,6 +395,11 @@ public final class Game {
         return otherwise;
     }
 
+    /** Something flies from here to there: the game's own bomb (5) and the like. */
+    static void launch(int x, int y, int toX, int toY, int kind) {
+        if (canvas() != null) call(classE, canvas, "a", new Class<?>[] {int.class, int.class, int.class, int.class, byte.class}, x, y, toX, toY, (byte) kind);
+    }
+
     /** One of the game's own routines that takes yes or no. */
     public static void run(String name, boolean flag) {
         if (canvas() != null) call(classE, canvas, name, new Class<?>[] {boolean.class}, flag);

@@ -44,6 +44,42 @@ public final class Troopers {
         return -1;
     }
 
+    // ---- who is drawn in front of whom (see GameLoader.patchCrowd) -----------------------------------------
+
+    private static java.lang.reflect.Method drawsHim, drawsThem;
+    private static Object drawnIn;
+    private static boolean later;
+
+    private static void draw(Object canvas, Graphics g, boolean him) {
+        try {
+            if (drawnIn != canvas) {
+                drawsHim = drawsThem = null;
+                for (Class<?> k = canvas.getClass(); k != null; k = k.getSuperclass()) {
+                    if (!k.getName().equals("e")) continue;
+                    drawsHim = k.getDeclaredMethod("q", Graphics.class);
+                    drawsThem = k.getDeclaredMethod("w", Graphics.class);
+                    drawsHim.setAccessible(true);
+                    drawsThem.setAccessible(true);
+                }
+                drawnIn = canvas;
+            }
+            (him ? drawsHim : drawsThem).invoke(canvas, g);
+        } catch (ReflectiveOperationException | RuntimeException e) { Home.log("people: one was not drawn", e); }
+    }
+
+    /** The game draws Spider-Man now: he waits until the others are there, so that nobody stands in front of him. */
+    public static void hero(Object canvas, Graphics g) {
+        int now = Game.num("aX", 0);
+        later = now != 57 && now != 34;                                                    // on someone's shoulders, and while one flies over his head, it is right as it is
+        if (!later) draw(canvas, g, true);
+    }
+
+    /** The game draws the enemies now. */
+    public static void crowd(Object canvas, Graphics g) {
+        draw(canvas, g, false);
+        if (later) { later = false; draw(canvas, g, true); }
+    }
+
     /** Someone hangs in a web with a clock of his own: he keeps his colours. */
     static void same(int clock, int as) { if (dyed.containsKey(as)) dyed.put(clock, dyed.get(as)); else dyed.remove(clock); }
 
@@ -64,7 +100,7 @@ public final class Troopers {
         people = Moves.in("k", short[].class).get(null);
         int[] chief = chief();
         if (chief != null) {
-            int hard = strength * (level > 6 ? 6 : 5) / 2;
+            int hard = strength * (level > 6 ? 9 : 8) / 5;                                 // nearly twice as strong as one of the big men, not three times
             stand(chief, Chiefs.CLOCK, hard);
             Chiefs.begins(hard, level);
             dyed.put(Chiefs.CLOCK, Chiefs.look());

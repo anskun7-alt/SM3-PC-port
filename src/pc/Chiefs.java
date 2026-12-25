@@ -56,7 +56,7 @@ final class Chiefs {
             if (left > 0) {                                                                // beaten: he gets some strength back for it
                 left = 0;
                 shown = 1500;
-                Game.setNum("aY", Math.min(1024, Game.num("aY", 0) + 300));
+                Game.setNum("aY", Math.min(1024, Game.num("aY", 0) + (int) Difficulty.by(450, 300, 150)));
                 Game.run("x", 400);
             }
             act = NONE;
@@ -117,7 +117,7 @@ final class Chiefs {
             return;
         }
         if (act == RESTS) {
-            if (doing != 0 || time > 1600) { act = NONE; if (doing == 0) Moves.again(i); pause = (level > 6 ? 2400 : 3000) + (from & 511); return; }
+            if (doing != 0 || time > 1600) { act = NONE; if (doing == 0) Moves.again(i); pause = Difficulty.pause((level > 6 ? 2400 : 3000) + (from & 511)); return; }
             Moves.drag(i, Moves.placeX(i), floor);
             Art.still(CLOCK, 109 + time / 170 % 3);
             return;

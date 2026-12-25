@@ -40,6 +40,7 @@ final class Foes {
         for (double[] s : grit) { s[4] += ms; s[3] += ms * .9; s[0] += s[2] * ms / 1000; s[1] += s[3] * ms / 1000; if (s[4] > 420) grit.remove(s); }
         rides(ms);
         if (Moves.boss() || Game.num("ak", 0) < 2) return;
+        if (Combos.storms() && act != RUNS && act != RESTS) { if (act == WARNS) act = NONE; pause = Math.max(pause, 900); return; }
         if (act != NONE) { charge(ms); return; }
         if ((pause -= ms) > 0 || Game.num("aY", 1) <= 0) return;
         int px = Game.num("bb", 0), py = Game.num("bc", 0);

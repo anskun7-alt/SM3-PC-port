@@ -75,7 +75,7 @@ final class Symbiote implements Bosses.Boss {
             act = GROUND;
             time = 0;
             side = px >= x ? 1 : -1;
-            spikesIn = 3200 * slow + Bosses.random.nextInt(3500);
+            spikesIn = Difficulty.pause(3200 * slow + Bosses.random.nextInt(3500));
             hold(1900);
             Game.run("g", 10);
         } else if ((armIn -= ms) < 0 && Math.abs(px - x) > 120 && Math.abs(py - y) < 6 && !lies()) {
@@ -83,7 +83,7 @@ final class Symbiote implements Bosses.Boss {
             time = 0;
             reach = 0;
             side = px >= x ? 1 : -1;
-            armIn = 4200 * slow + Bosses.random.nextInt(3500);
+            armIn = Difficulty.pause(4200 * slow + Bosses.random.nextInt(3500));
             hold(1500);
         }
     }

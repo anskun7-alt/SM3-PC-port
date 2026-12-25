@@ -38,6 +38,7 @@ final class Sandman implements Bosses.Boss {
     private static final int NONE = 0, OPENS = 1, HOLDS = 2, FREE = 3;
     private int swamp, swampTime, sandX, sandY, lastWay, hurtIn, outFrom;
     private double deep;
+    private int heavyIn;                                                                   // wet sand is heavy: now and then he has to stand still
 
     // inside of him after a kick
     private int trapped = -1, presses;
@@ -66,7 +67,7 @@ final class Sandman implements Bosses.Boss {
 
     @Override public double hit(int lost, int state) throws ReflectiveOperationException {
         int x = Bosses.x(), y = Bosses.y();
-        if (wet > 0) { burst(x, y - 34, 16, true); return Difficulty.by(2.1, 1.5, 1.35); }
+        if (wet > 0) { burst(x, y - 34, 16, true); return Difficulty.by(4.5, 3.2, 1.7); }
         burst(x, y - 34, 26, false);
         if (state == 15 && trapped < 0 && swamp != HOLDS) {                                 // the kick goes in and does not come out
             trapped = 0;
@@ -77,7 +78,7 @@ final class Sandman implements Bosses.Boss {
             Game.setFlag("R", false);
             Body.hold();
         } else if (told++ % 3 == 0) Bosses.say("YOU CAN'T HIT SAND!");
-        return .2;
+        return Difficulty.by(.8, .3, .2);
     }
 
     @Override public void step(int ms, boolean free) throws ReflectiveOperationException {
@@ -88,7 +89,11 @@ final class Sandman implements Bosses.Boss {
         water(ms);
         if (trapped >= 0) { inside(ms); return; }
         if (swamp != NONE) { sinks(ms); if (busy()) return; }
-        if (wet > 0) { wet -= ms; if (Bosses.random.nextInt(60) < ms) grain(Bosses.x() - 18 + Bosses.random.nextInt(36), Bosses.y() - 46 + Bosses.random.nextInt(30), 0, 20, true, 500); }
+        if (wet > 0) {
+            if ((heavyIn -= ms) < 0 && Bosses.moods()[0] != 4) { heavyIn = 2400; Moves.waitsAtLeast(0, (int) Difficulty.by(1500, 800, 0)); }
+            wet -= ms;
+            if (Bosses.random.nextInt(60) < ms) grain(Bosses.x() - 18 + Bosses.random.nextInt(36), Bosses.y() - 46 + Bosses.random.nextInt(30), 0, 20, true, 500);
+        }
         if (Bosses.beaten()) { twins.clear(); shots.clear(); swamp = NONE; aim = -1; return; }
         twins(ms, free);
         shoots(ms);

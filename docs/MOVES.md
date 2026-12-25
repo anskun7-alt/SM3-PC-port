@@ -44,7 +44,7 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 | Over the head | **D**, **D**, Left | Swings him over your head into the ground. |  |
 | Swing him round | Down + **D** | Round and round on the web: whoever is near falls. | You hold him, and others are near. |
 | Web his feet | Down + **D** | For the big ones: his feet stick to the ground. Hit him until he tears loose. | A big man or a gang leader. Every blow loosens the web a little. |
-| Web him up | **E** | Web balls grow over him until he lies there for the police. | Red suit. The enemy is dazed and weak. |
+| Web him up | **E** | Web balls grow over him until he lies there for the police. | Red suit. The enemy is dazed and at half strength or less. |
 | Swing | **Jump**, **Jump** | Swings on a web. **D** in the swing webs the next enemy. |  |
 | Spin aside | **Jump**, **W** | He turns sideways in the air and the attack goes past. A swing goes on. | In the air or on a swing. |
 | Catch yourself | **Jump** | A new web, before you hit the ground. | When your web is cut. Too late, and you fall hard. |
@@ -55,7 +55,7 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 |---|---|---|---|
 | Spider sting | **A**, **A**, Up + **A** | An uppercut that carries both up into the air. |  |
 | Flip kick | **A**, **A**, Left + **A** | He jumps off the enemy with a somersault backwards. | Away from him. |
-| Maximum spider | **A**, **A**, **A**, **A**, **Q** | He darts from one enemy to the next and hits them all. In the black suit: the symbiote storm. | After it he is tired, and it needs some seconds. The black suit takes some health. |
+| Maximum spider | **A**, **A**, **A**, **A**, **Q** | Two blows for each of them, along a web or over their heads to the next one, and a last dive on all who are left. In the black suit: the symbiote storm. | The red suit webs up those who are nearly beaten. The black suit takes some health. After it he needs 15 seconds. |
 | Web strike | Right + **E** | Two webs, and he pulls himself at the enemy, feet first. Also at the Goblin in the air. Jump at the end: he swings away on a web. | An enemy some steps away. |
 | Web in the face | **A**, **A**, **D** | The enemy cannot see for a moment. |  |
 | Combo to the wall | **A**, **A**, **A**, **D** | To the next wall. With nobody in front: he swings a webbed enemy near him around, or slings a thing near him at the others. |  |
@@ -98,7 +98,7 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 | Spike burst | **Q** | Webs them, pulls them in, and spikes shoot out of him. | The SPIKES bar is full. Three men at most, and it takes some health. |
 | Spikes all around | **Q** | Nobody is pulled: the spikes come at once, out of him and out of the ground. | The SPIKES bar is full and two or more stand close around you. |
 | Rage | Right + **Q** | A storm of blows that hit everyone around. | The RAGE bar is full. It takes some health. |
-| Ground pound | Down + **E** | He beats him into the ground. | The enemy is dazed and weak. |
+| Ground pound | Down + **E** | He beats him into the ground. | The enemy is dazed and at half strength or less. |
 | Tear him down | **Jump**, **Jump**, **D** | Out of the swing he tears an enemy off his feet. | While he swings on a web. |
 | Change the suit | hold **Q** | He tears the black one off and throws it away. | Only when the story is finished. |
 
@@ -113,7 +113,7 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 | His claws and kicks | On its own | He comes down beside you and strikes three to five times in a row. Step back or jump before the first one. | After the last one he is open. |
 | His fire | On its own | The flame turns slowly after you. Over it, behind him, or far away. |  |
 | Do not suplex him | On its own | He flies up with you and slams you into the ground. |  |
-| His bomb in the city | On its own | One minute to beat him. When it goes off, the houses fall and the mission is lost. | He sets it when he is hurt. |
+| His bomb in the city | On its own | Beat him before the clock runs out (2 minutes on easy, 80 seconds on normal, 50 on hard). When it goes off, the houses fall and the mission is lost. | He sets it when he is hurt. |
 | Sandman | Up + **D** | Break a pipe or a pump near him: only right under the falling water he gets wet, and then he can be hurt. |  |
 | Out of the sand | Controller: spin the right stick. Keyboard: Left, Right, quickly, again and again | On a controller: spin the right stick round and round, whole circles. On the keyboard: left and right, quickly. Then Up + **D** pulls you out, or Down + **D** washes the sand off. |  |
 | Venom | **Q** | Strike the rods together: he cannot stand the noise. | Pick them up first with **E**. |
@@ -150,7 +150,7 @@ The same strong kick or dive again and again is caught, and you are slammed into
 
 - **The Goblin** never leaves his glider, and he does not stay in one place: he circles high up, comes down, drops
   bombs, sprays fire and charges with the blades out. If the charge catches you he lifts you, hits you twice and
-  throws you down with a bomb after you. When he is hurt he sets the bomb in the city: one minute.
+  throws you down with a bomb after you. When he is hurt he sets the bomb in the city: two minutes on Easy, 80 seconds on Normal, 50 on Hard.
 - **Sandman** is hardly hurt while he is dry. Make him wet with a pipe, a pump or a fire extinguisher. He dries again.
 - **Venom** hates noise. A bundle of metal rods lies in the street. If he slams you, you drop them. At half his
   strength he gets stronger and Harry comes to help. If he takes the last of your health, he bites.
@@ -187,7 +187,7 @@ them; the big man cannot be yanked; the last thug of a group gives up. Weak and 
 
 | Move | Keys | Notes |
 |---|---|---|
-| Spider Sting (reworked) | A A, Up + A | A rising uppercut from a deep crouch: the fist under his chin carries him up, with one turn in the air |
+| Spider Sting (reworked) | A A, Up + A; again after 2.5 seconds | A rising uppercut from a deep crouch: the fist under his chin carries him up, with one turn in the air |
 | Swing kick out of the Sting | Jump at the top of the Spider Sting | A web, and he swings feet first into the man, takes him along on his feet and kicks him off at the far end. The man must still be in the air |
 | Web him to what is near | E | Close to a man who is beaten or down to a fifth of his health: to the floor if he is on it, in the air to the wall or ceiling beside him. He cannot get out. Also at the top of the Sting and after the swing kick |
 | Dive roll onto the ground | Down + W during the stomp | Head first down, then the ground roll |

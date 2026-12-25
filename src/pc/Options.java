@@ -163,7 +163,7 @@ public final class Options {
         lines.add(line("actions", quick ? "quick" : "original", "quick = jumps, webs and guns start a little sooner, original = as on the phone"));
         lines.add(line("new moves", onOff(moves), "on = the moves added on the PC (ground slam, wall web, ceiling takedown), off = only the game's own"));
         lines.add(line("blood", onOff(blood), "on = a little blood in the black suit, off = none"));
-        lines.add(line("difficulty", difficulty, "easy, normal or hard: how much a hit hurts, how strong the enemies are, how many attack at once"));
+        lines.add(line("difficulty", difficulty, "easy, normal or hard: how much a hit hurts, how strong the enemies are, how many attack at once and how often"));
         lines.add(line("skills", skills, "the skills bought in the pause menu (numbers); empty = none"));
         lines.add(line("skills on screen", onOff(skillsShown), "on = the skills you have are shown small at the top of the picture"));
         lines.add(line("level reached", String.valueOf(reached), "the furthest level reached: it gives the skill points"));

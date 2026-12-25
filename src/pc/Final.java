@@ -69,7 +69,7 @@ final class Final {
             if (rest > 5000) Symbiote.hold(200);                                           // one after the other, so that there is a chance
             if (turn == null || !turn.acting()) {
                 if ((turnIn -= ms) < 0 && !Symbiote.lies()) {
-                    turnIn = 1300 + Bosses.random.nextInt(900);
+                    turnIn = Difficulty.pause(1300 + Bosses.random.nextInt(900));
                     Rival next = null;
                     for (Rival r : rivals) if (r.ready() && r != turn) next = r;
                     if (next == null) for (Rival r : rivals) if (r.ready()) next = r;

@@ -1,5 +1,7 @@
 package pc;
 
+import java.util.ArrayList;
+import java.util.List;
 import javax.microedition.lcdui.Graphics;
 
 /**
@@ -7,8 +9,8 @@ import javax.microedition.lcdui.Graphics;
  * any time, also with nobody there to hit: he shows them, and whoever comes too near gets his share.
  *   A A  ^ + A      Spider Sting: an uppercut that carries him and his man off the ground
  *   A A  away + A   Flip kick: both feet at the chin while he turns over backwards
- *   A A A A  E      Maximum Spider: from one side to the other, faster than one can look, and a last kick from above;
- *                   in the black suit the same with claws. He has to get his breath back after it, and for a while it does not work again
+ *   A A A A  special Maximum Spider: two blows for each of them, along a web or over their heads to the next one, and a last
+ *                   dive from above; in the black suit the Symbiote storm. After it, it does not work again for a while
  *   towards + E     Web strike: two webs, and he flies in feet first
  * Out of a strike he can swing away: jump, on the way there or after the kick.
  */
@@ -26,9 +28,10 @@ final class Combos {
             KICKS = {190, 45, 189, 110, 68, 50, 69, 55, 71, 60, 72, 60, 73, 60, 74, 60, 75, 60, 80, 60};
     private static final int SHOOTS = 130, SWINGS = 110, STOPS = 80;
     private static final int BACK_AGAIN = 330;                                             // the flip kick: from then on he can do something else
-    private static final int PASS = 170, PASSES = 8, REST = 11000, TIRED = 380, STRIKES = 330, NEAR = 92, WIDE = 120;                                                // WIDE: whom the storm reaches: he flies NEAR to both sides, and his arms and legs go a little further
+    private static final int REST = 15000, STRIKES = 330, WIDE = 120;                         // WIDE: whom the last blow of the storm reaches
 
-    private static int move = NONE, time, side = 1, rest, passes, strikeRest, target;
+    private static int move = NONE, time, side = 1, rest, strikeRest, stingRest, target;
+    private static final int STING_REST = 2500;                                            // not the same uppercut again and again; every other move goes on out of it
     private static double x, y, vy, fromX, fromY, toX, toY;
     private static int floor, middle;
     private static boolean black, hit;
@@ -42,6 +45,8 @@ final class Combos {
     private static Object round;
 
     static boolean busy() { return move != NONE; }
+    /** Maximum Spider goes on: nobody begins a charge at him now. */
+    static boolean storms() { return move == MOST; }
     static boolean drawing() { return move != NONE; }
     static void clear() { move = NONE; carried = thrown = -1; }
 
@@ -86,9 +91,10 @@ final class Combos {
     // ---- when ------------------------------------------------------------------------------------------------
 
     static void step(int ms, boolean free) throws ReflectiveOperationException {
-        if (round != Moves.round()) { round = Moves.round(); rest = strikeRest = 0; }
+        if (round != Moves.round()) { round = Moves.round(); rest = strikeRest = stingRest = 0; }
         rest = Math.max(0, rest - ms);
         strikeRest = Math.max(0, strikeRest - ms);
+        stingRest = Math.max(0, stingRest - ms);
         if (thrown >= 0 && (thrownFor += ms) > 1600) thrown = -1;
         if (move != NONE) { go(ms); return; }
         if (!free || !Input.ownWeb() || !Art.ready() || Game.num("ak", 0) < 2 || Game.flag("R", false) || Game.flag("al", false) || Game.flag("X", false)) return;
@@ -99,10 +105,10 @@ final class Combos {
         }
         if (hits >= 2) {
             if (Buttons.hands() && Buttons.landed()) {
-                if (Input.upHeld() && Skills.has(Skills.STING)) { begin(STING, facing); return; }
+                if (Input.upHeld() && stingRest <= 0 && Skills.has(Skills.STING)) { begin(STING, facing); return; }
                 if (way == -facing && Skills.has(Skills.FLIP_KICK)) { begin(KICK, facing); return; }
             }
-            if (hits == 2 && Skills.has(Skills.STING)) Prompts.offer(Moves.black() && Skills.has(Skills.DEADLY_STING) ? "Deadly Sting" : "Spider Sting", Prompts.UP, Prompts.ACTION);
+            if (hits == 2 && stingRest <= 0 && Skills.has(Skills.STING)) Prompts.offer(Moves.black() && Skills.has(Skills.DEADLY_STING) ? "Deadly Sting" : "Spider Sting", Prompts.UP, Prompts.ACTION);
             if (hits == 2 && Skills.has(Skills.FLIP_KICK)) Prompts.offer("Flip kick", facing > 0 ? Prompts.LEFT : Prompts.RIGHT, Prompts.ACTION);
             return;
         }
@@ -179,9 +185,11 @@ final class Combos {
         Fury.face(way);
         if (what == MOST) {
             rest = REST;
-            passes = -1;
-            int i = ahead(way, -20, 120);
-            middle = i >= 0 ? Moves.placeX(i) : (int) Body.inside(x, y - 26, x + way * 56, 20);
+            gather(way);
+            beat = -1;
+            goesOver = false;
+            who = NOBODY;
+            next();
         } else if (what == STRIKE) {
             strikeRest = 1800;
             int i = ahead(way, 70, 210);
@@ -190,6 +198,7 @@ final class Combos {
             target = i >= 0 && !(i == 0 && Moves.boss()) ? Moves.clockOf(i) : -1;
             Game.run("g", 7);
         } else if (what == STING) {
+            stingRest = STING_REST;
             deadly = black && Skills.has(Skills.DEADLY_STING);
             vy = deadly ? -540 : -430;
             toX = x + way * 6;                                                              // deadly: the web goes straight up, to the ceiling or into the sky
@@ -520,38 +529,168 @@ final class Combos {
         Game.setNum("bk", 19);
     }
 
-    private static double passFrom(int n) { return middle - side * (n % 2 == 0 ? NEAR : -NEAR) * (n == 0 ? 0 : 1); }
+    // ---- Maximum Spider, the Symbiote storm: a row of blows from one to the next ----------------------------------------
 
-    /** From one side to the other, at another height each time; then up, and down on them with both feet. */
-    private static void storm(int ms, int before) throws ReflectiveOperationException {
-        int n = Math.min(PASSES, time / PASS);
-        for (int i = Moves.boss() ? 1 : 0; i < Moves.people(); i++)                              // who is in it does not get out, unless he is one of the big ones
-            if (n < PASSES && Moves.canWeb(i) && !Moves.strong(i) && Math.abs(Moves.placeX(i) - middle) < WIDE && Math.abs(Moves.placeY(i) - floor) < 20) { if (Moves.doing(i) != 22) Game.run("e", i, 22); Moves.waits(i, 600); }
-        if (n < PASSES) {
-            double p = time % PASS / (double) PASS, a = n == 0 ? fromX : passFrom(n), b = passFrom(n + 1);
-            a = n == 0 ? fromX : Body.inside(middle, floor - 26, a, 16);
-            b = Body.inside(middle, floor - 26, b, 16);
-            side = b >= a ? 1 : -1;
-            x = a + (b - a) * soft(p);
-            y = floor - new int[] {0, 24, 6, 40, 0, 30, 12, 46}[n] - 8 * Math.sin(p * Math.PI);
-            if (passes < n && p > .45) { passes = n; hurts(middle, floor, WIDE, 24, 9, 22); if (n % 2 == 0) Game.run("g", 8); }
-            if (n % 2 == 1) side = b >= a ? 1 : -1;
+    /** His blows, in the game's own pictures: two for the wind-up, the blow, and how far his fist or foot is in front of him then. */
+    private static final int[][] BLOWS = {{201, 202, 196, 40}, {203, 203, 205, 56}, {186, 187, 188, 48}, {174, 174, 176, 40}, {203, 206, 198, 36}, {130, 124, 126, 30}};
+    private static final int RIGHT = 0, HOOK = 1, SPIN = 2, STRAIGHT = 3, UP = 4, BOTH = 5, BEATS = 6, NOBODY = -2, LEADER = -1;
+    private static final int[] SECOND = {SPIN, HOOK, UP};                                   // the second blow on the same one
+    private static final int WEBS = 90, HOLDS = 135, RISES = 300, HANGS_THERE = 390, FALLS = 500, STANDS_UP = 300, AWAY = 200;
+    /** Once over forwards, rolled up: a tenth of the way round from picture to picture. */
+    static final int[] FORWARD = {129, 50, 130, 45, 131, 34, 132, 34, 133, 34, 134, 34, 135, 34, 136, 34, 137, 40, 120, 60};
+    private static final List<Integer> crowd = new ArrayList<>();                          // by their clocks, the one before him first
+    private static int beat, who, blow, since, goes, comes;                          // goes: how long he is on his way; comes: when the blow lands
+    private static double spot;
+    private static boolean zips, goesOver, landed;
+
+    private static int at(int clock) throws ReflectiveOperationException { return clock == LEADER ? (Moves.boss() && Moves.alive(0) ? 0 : -1) : clock == NOBODY ? -1 : Troopers.find(clock); }
+
+    /** Can he be hit now? One who still reels from the last blow can. */
+    private static boolean there(int i) throws ReflectiveOperationException {
+        if (i < 0 || !Moves.alive(i) || Game.num("ak", 0) == 4 && i == 3) return false;
+        if (i == 0 && Moves.boss()) return !Game.ask("k", true);
+        return (Moves.standing(i) || Moves.doing(i) == 22) && !Moves.thrown(i);
+    }
+
+    private static void gather(int way) throws ReflectiveOperationException {
+        crowd.clear();
+        List<int[]> all = new ArrayList<>();
+        for (int i = 0; i < Moves.people(); i++) {
+            int dx = (int) (Moves.placeX(i) - x), far = Math.abs(dx);
+            if (far > AWAY || Math.abs(Moves.placeY(i) - floor) > 20 || !there(i) || !Moves.line((int) x, floor, Moves.placeX(i), Moves.placeY(i))) continue;
+            all.add(new int[] {i == 0 && Moves.boss() ? LEADER : Moves.clockOf(i), dx * way > -8 ? far : far + AWAY});
+        }
+        all.sort((a, b) -> a[1] - b[1]);
+        for (int[] a : all) if (crowd.size() < 3) crowd.add(a[0]);
+    }
+
+    /** The next blow: two for each of them, then on to the next one; with only one there he goes over his head and on from behind. */
+    private static void next() throws ReflectiveOperationException {
+        for (int c = crowd.size() - 1; c >= 0; c--) if (!there(at(crowd.get(c)))) crowd.remove(c);
+        since = time;
+        landed = false;
+        fromX = x;
+        beat++;
+        if (beat >= BEATS || crowd.isEmpty()) {                                              // up, and down on all who are left
+            beat = BEATS;
+            double sum = 0;
+            for (int c : crowd) sum += Moves.placeX(at(c));
+            spot = crowd.isEmpty() ? x : Body.inside(x, y - 26, x + Math.max(-90, Math.min(90, sum / crowd.size() - x)), 16);
+            middle = (int) spot;
             return;
         }
-        int t = time - PASSES * PASS;
-        double top = Math.max(0, 92);
-        while (top > 30 && Moves.solid(middle, (int) (floor - top - 54))) top -= 8;
-        if (t < 260) { x += (middle - x) * Math.min(1, ms / 60.0); y = floor - top * Math.sin(Math.min(1, t / 240.0) * Math.PI / 2); return; }
-        if (t < 400) { double p = (t - 260) / 140.0; y = floor - top * (1 - p * p); return; }
+        int was = who;
+        who = beat % 2 == 1 && crowd.contains(was) ? was : crowd.get(beat / 2 % crowd.size());
+        double ex = Moves.placeX(at(who)), far = Math.abs(ex - x);
+        int way = Math.abs(ex - x) < 1 ? side : ex > x ? 1 : -1;
+        zips = far > 100;
+        goesOver = false;
+        blow = zips ? BOTH : beat == 0 ? RIGHT : beat % 2 == 1 ? SECOND[beat / 2] : STRAIGHT;
+        if (!zips && beat % 2 == 0 && beat > 0 && who == was) {
+            double past = ex + way * BLOWS[STRAIGHT][3];
+            goesOver = Math.abs(Body.inside(x, y - 26, past, 16) - past) < 1 && Moves.ground((int) past, floor);
+            if (goesOver) way = -way;
+        }
+        side = way;
+        spot = Body.inside(x, y - 26, ex - side * BLOWS[blow][3], 16);
+        if (!Moves.ground((int) spot, floor)) { crowd.remove((Integer) who); beat--; who = NOBODY; next(); return; }
+        goes = zips ? (int) (110 + far * .8) : goesOver ? 330 : (int) Math.max(70, Math.min(150, 50 + Math.abs(spot - x) * 1.4));
+        comes = zips ? WEBS + goes : goesOver ? goes + 60 : goes + 40;
+        if (zips) Game.run("g", 7); else if (goesOver) Game.run("g", 8);
+        Fury.face(side);
+    }
+
+    /** That blow on that one; whoever stands right behind him gets half of it. */
+    private static void lands(int one, int hard, boolean last, int reach) throws ReflectiveOperationException {
+        boolean any = false;
+        for (int i = 0; i < Moves.people(); i++) {
+            int ex = Moves.placeX(i), off = (int) (last ? Math.abs(ex - x) : side * (ex - x)), way = last ? (ex >= x ? 1 : -1) : side;
+            if (!there(i) || off < -10 || off > reach || Math.abs(Moves.placeY(i) - floor) > 24) continue;
+            boolean boss = i == 0 && Moves.boss(), his = last || i == one;
+            any = true;
+            Air.mark(ex - way * 8, (int) (blow == SPIN || blow == BOTH ? y - 26 : y - 38));
+            Blood.splash(ex, Moves.placeY(i) - 34, way, last ? 7 : 3, Moves.placeY(i));
+            if (boss) { if (last) Game.run("p", 45); continue; }
+            int much = his ? hard : hard / 2;
+            Moves.beat(i, way, Moves.strong(i) ? much / 2 : much, last && !Moves.strong(i));
+        }
+        if (any) Game.run("g", 9);
+        if (any && !last) { Game.run("x", 70); stop = 45; }
+    }
+
+    private static void storm(int ms, int before) throws ReflectiveOperationException {
+        for (int c : crowd) { int i = at(c); if (i >= 0 && c != LEADER && Moves.alive(i)) Moves.waits(i, 300); }      // they look on, but nobody shoots in the middle of it
+        int t = time - since;
+        if (beat < BEATS) {
+            int i = at(who);
+            if (!landed && t < comes && i >= 0 && Moves.alive(i)) spot = Body.inside(x, floor - 26, Moves.placeX(i) - side * BLOWS[blow][3], 16);
+            double p = Math.max(0, Math.min(1, (t - (zips ? WEBS : 0)) / (double) goes));
+            if (!landed) {
+                x = fromX + (spot - fromX) * (zips ? p * (.35 + .65 * p) : soft(p));
+                double high = 54;
+                while (goesOver && high > 20 && Moves.solid((int) x, (int) (floor - high - 40))) high -= 8;
+                y = floor - (zips ? 14 * Math.sin(Math.min(1, p * 1.6) * Math.PI / 2) : goesOver ? high * Math.sin(p * Math.PI) : 0);
+                if (zips && before - since < WEBS && t >= WEBS) Game.run("g", 8);
+                if (t >= comes) { landed = true; lands(i, crowd.size() > 1 ? 15 : 10, false, BLOWS[blow][3] + 26); }
+                return;
+            }
+            y += (floor - y) * Math.min(1, ms / 60.0);
+            if (t > comes + HOLDS) { y = floor; next(); }
+            return;
+        }
+        double top = 92;
+        while (top > 30 && Moves.solid((int) spot, (int) (floor - top - 54))) top -= 8;
+        if (t < HANGS_THERE) { double p = Math.min(1, t / (double) RISES); x = fromX + (spot - fromX) * soft(p); y = floor - top * Math.sin(p * Math.PI / 2); if (before - since < RISES && t >= RISES) Game.run("g", black ? 8 : 7); return; }
+        if (t < FALLS) { double p = (t - HANGS_THERE) / (double) (FALLS - HANGS_THERE); y = floor - top * (1 - p * p); return; }
         y = floor;
-        if (!hit) { hit = true; Game.run("x", 320); Game.run("g", 9); Moves.dust(middle, floor); hurts(middle, floor, WIDE, 24, black ? 60 : 40, 38); if (black) Fair.cost(60); else ties(); }
-        if (t > 400 + TIRED) { done(); }
+        if (!hit) {
+            hit = true;
+            blow = RIGHT;
+            Game.run("x", 320);
+            Game.run("g", 9);
+            Moves.dust((int) x, floor);
+            lands(-1, black ? 70 : 50, true, WIDE);
+            if (black) Fair.cost(60); else ties();
+        }
+        if (t > FALLS + STANDS_UP) done();
     }
 
     /** The red suit: whoever has had enough lies there in a web. */
     private static void ties() throws ReflectiveOperationException {
         for (int i = Moves.boss() ? 1 : 0; i < Moves.people(); i++)
-            if (Moves.alive(i) && !Moves.strong(i) && Fair.low(i) && Moves.mood(i) != 9 && Math.abs(Moves.placeX(i) - middle) < 64 && Math.abs(Moves.placeY(i) - floor) < 24) Moves.pin(i, 1, 0);
+            if (Moves.alive(i) && !Moves.strong(i) && Fair.nearlyBeaten(i) && Moves.mood(i) != 9 && Math.abs(Moves.placeX(i) - x) < 64 && Math.abs(Moves.placeY(i) - floor) < 24) Moves.pin(i, 1, 0);
+    }
+
+    /** The storm on the screen. */
+    private static void drawStorm(Graphics g, int left, int top, int px, int feet) {
+        int t = time - since;
+        if (beat >= BEATS) {
+            if (t < RISES) Sprite.at(g, Sprite.HIM, Sprite.of(Flips.BACK, t * 1.35), px, feet - 26, side, 0);
+            else if (t < FALLS) {
+                double down = soft((t - RISES) / 120.0);
+                if (!black) for (int n = -1; n <= 1; n += 2) Webs.shot(g, px + n * 9, feet - 22, px + n * 26, floor - top, (t - RISES) / 80.0);   // two webs into the ground, and down along them
+                Sprite.at(g, Sprite.HIM, down < .4 ? 128 : 130, px, feet - 26, side, side * down * 1.75);
+            } else { int up = t - FALLS; Sprite.stands(g, Sprite.HIM, up < 170 ? 242 : up < 235 ? 29 : 5, px, feet, side); }
+            return;
+        }
+        int[] b = BLOWS[blow];
+        if (landed) {
+            int in = t - comes;
+            if (blow == BOTH) Sprite.at(g, Sprite.HIM, in < 80 ? 126 : 121, px, feet - 26, side, 0);
+            else Sprite.stands(g, Sprite.HIM, in < HOLDS - 35 ? b[2] : b[0], px, feet, side);
+            return;
+        }
+        if (zips) {
+            double tx = left, ty = floor - top - 34;
+            try { int i = at(who); tx = (i >= 0 ? Moves.placeX(i) : spot + side * b[3]) - left; } catch (ReflectiveOperationException e) { return; }
+            if (t < WEBS) { Sprite.stands(g, Sprite.HIM, t < 30 ? 106 : 107, px, feet, side); Webs.shot(g, px + side * 25, feet - (t < 30 ? 29 : 34), (int) tx, (int) ty, t / (double) WEBS); return; }
+            double p = (t - WEBS) / (double) goes;
+            if (p < .85) Webs.string(g, (int) (px + side * 20), feet - 32, (int) tx, (int) ty);
+            Sprite.at(g, Sprite.HIM, p < .75 ? 130 : 124, px, feet - 26, side, p < .75 ? side * .34 : 0);
+            return;
+        }
+        if (goesOver && t < goes) { Sprite.at(g, Sprite.HIM, Sprite.of(FORWARD, t * (double) Sprite.lasts(FORWARD) / goes), px, feet - 26, -side, 0); return; }
+        Sprite.stands(g, Sprite.HIM, (goesOver ? t - goes : t) < (goesOver ? 60 : comes) / 2 ? b[0] : b[1], px, feet, side);
     }
 
     // ---- what is seen ------------------------------------------------------------------------------------------
@@ -564,7 +703,7 @@ final class Combos {
         boolean legs = flown > .72;
         int picture = legs ? Sprite.of(LEGS, (flown - .72) * 400) : Sprite.of(FLIGHT, time - SHOOTS);
         double turn = side * (legs ? lean * .7 : picture == 130 ? lean + .34 : lean * .5), dx = Math.cos(lean) * side, dy = Math.sin(lean);
-        for (int n = 3; n > 0; n--) { double back = n * 17 * Math.min(1, flown * 2.5); if (back > 4) Sprite.ghost(g, Sprite.HIM, picture, px - dx * back, feet - 26 - dy * back, side, turn); }
+        for (int n = 1; n > 0; n--) { double back = n * 15 * Math.min(1, flown * 2.5); if (back > 4) Sprite.ghost(g, Sprite.HIM, picture, px - dx * back, feet - 26 - dy * back, side, turn); }
         double hx = (legs ? 4 : 24) * dx + (legs ? -10 * dy : 0), hy = (legs ? -30 : -28) + (legs ? 0 : 24 * dy);
         if (flown < .9) for (int i = 0; i < 2; i++) Webs.string(g, (int) (px + hx), (int) (feet + hy) + i * 4, (int) far, (int) high - 4 + i * 9);
         Sprite.at(g, Sprite.HIM, picture, px, feet - 26, side, turn);
@@ -573,13 +712,9 @@ final class Combos {
     /** Low on the ground, one hand after the other: two webs. */
     private static void throwsTwo(Graphics g, int px, int feet, double far, double high) {
         Sprite.stands(g, Sprite.HIM, time < 45 ? 105 : time < 90 ? 106 : 107, px, feet, side);
-        Webs.shot(g, px + side * 28, feet - 22, (int) far, (int) high - 4, time / 110.0);
-        if (time > 35) Webs.shot(g, px + side * 26, feet - 18, (int) far, (int) high + 5, (time - 35) / 95.0);
-    }
-
-    private static void lines(Graphics g, int px, int py, double dx, double dy, int colour) {
-        g.setColor(colour);
-        for (int i = -2; i <= 2; i++) { int off = i * 9 + (time / 30 + i * 5) % 4; g.drawLine((int) (px - dx * .35), (int) (py + off - dy * .35), (int) (px - dx * (.75 + (i & 1) * .3)), (int) (py + off - dy * (.75 + (i & 1) * .3))); }
+        if (time < 45) return;                                                              // his hands are still up
+        Webs.shot(g, px + side * 25, feet - (time < 90 ? 29 : 34), (int) far, (int) high - 4, (time - 45) / 70.0);
+        if (time > 65) Webs.shot(g, px + side * 23, feet - (time < 90 ? 27 : 31), (int) far, (int) high + 5, (time - 65) / 62.0);
     }
 
     /** A streak behind a fist: the last piece of the way it came, thick at the fist and thin at its end. Drawn in small squares, like the rest. */
@@ -692,16 +827,7 @@ final class Combos {
                 else flight(g, px, feet, toX - left + side * 20, floor - top - 30, 0);
                 break;
             case MOST: {
-                int n = time / PASS, t = time - PASSES * PASS;
-                if (n < PASSES) {
-                    double p = time % PASS / (double) PASS;
-                    double[][] red = {FIST, FEET, KNEES, BALL}, dark = {CLAWS, FEET, CLAWS, BALL};
-                    double[] v = (black ? dark : red)[n % 4];
-                    lines(g, px, feet - 26, side * 90, 0, black ? Goo.RIM : n % 2 == 0 ? 0xFF6058 : 0x78A8FF);
-                    Body.turned(g, v, px, feet - 24, 0, -24, side, n % 4 == 3 ? side * p * Math.PI * 2 : side * .1, 229, 116);
-                } else if (t < 260) Body.turned(g, mix(BALL, DROP, soft((t - 150) / 110.0)), px, feet - 24, 0, -24, side, -side * soft(Math.min(1, t / 230.0)) * Math.PI * 2, 229, 116);
-                else if (t < 400) { lines(g, px, feet - 20, 0, 80, black ? Goo.SHINE : 0xFFFFFF); Puppet.draw(g, DROP, px, feet, side, 229, 116, true, true); }
-                else { double w = Math.sin(t / 110.0) * 1.4; double[] v = mix(TIRES, STANDS, soft((t - 400 - TIRED + 160) / 160.0)); v[Puppet.CHEST] += w; v[Puppet.HIPS_Y] += w * .4; Puppet.draw(g, v, px, feet, side, 229, 116, true, true); }
+                drawStorm(g, left, top, px, feet);
                 break;
             }
             default: break;

@@ -410,7 +410,7 @@ public final class PcMenu {
             {"OVER THE HEAD", "[D] > [D] > <", "Swings him over your head into the ground.", ""},
             {"SWING HIM ROUND", "v + [D]", "Round and round on the web: whoever is near falls.", "You hold him, and others are near."},
             {"WEB HIS FEET", "v + [D]", "For the big ones: his feet stick to the ground. Hit him until he tears loose.", "A big man or a gang leader. Every blow loosens the web a little."},
-            {"WEB HIM UP", "[E]", "Web balls grow over him until he lies there for the police.", "Red suit. The enemy is dazed and weak."},
+            {"WEB HIM UP", "[E]", "Web balls grow over him until he lies there for the police.", "Red suit. The enemy is dazed and at half strength or less."},
             {"WEB HIM TO WHAT IS NEAR", "[E]", "To the floor if he is on it; in the air to the ceiling or the wall beside him. He cannot get out of it.", "Close to him, and he is beaten or has next to nothing left. Also at the top of the Spider Sting and after the swing kick."},
             {"SWING", "[J] > [J]", "Swings on a web. [D] in the swing webs the next enemy.", ""},
             {"DEADLY STING", "[A] [A] > ^ + [A]", "The black suit, when the skill is bought: one hand webs straight up and tears him off the ground, the other hits far harder. It costs a little health.", "Black suit."},
@@ -430,7 +430,7 @@ public final class PcMenu {
             {"SPIDER BITE", "[A] > [A] > ^ + [A] > [A]", "At the top of the Spider Sting: the other fist, straight down.", "Only out of the Spider Sting."},
             {"SWING KICK OUT OF THE STING", "[A] > [A] > ^ + [A] > [J]", "At the top of the Spider Sting: a web, and he swings feet first into the man and takes him along. At the far end he kicks him off.", "The man must still be in the air."},
             {"FLIP KICK", "[A] > [A] > < + [A]", "He jumps off the enemy with a somersault backwards.", "Away from him."},
-            {"MAXIMUM SPIDER", "[A] > [A] > [A] > [A] > [S]", "He darts from one enemy to the next and hits them all. In the black suit: the symbiote storm.", "After it he is tired, and it needs some seconds. The black suit takes some health."},
+            {"MAXIMUM SPIDER", "[A] > [A] > [A] > [A] > [S]", "Two blows for each of them, along a web or over their heads to the next one, and a last dive on all who are left. In the black suit: the symbiote storm.", "The red suit webs up those who are nearly beaten. The black suit takes some health. After it he needs 15 seconds."},
             {"WEB STRIKE", "> + [E]", "Two webs, and he pulls himself at the enemy, feet first. Also at the Goblin in the air. Jump at the end: he swings away on a web.", "An enemy some steps away."},
             {"WEB IN THE FACE", "[A] > [A] > [D]", "The enemy cannot see for a moment.", ""},
             {"COMBO TO THE WALL", "[A] > [A] > [A] > [D]", "To the next wall. With nobody in front: he swings a webbed enemy near him around, or slings a thing near him at the others.", ""},
@@ -465,7 +465,7 @@ public final class PcMenu {
             {"SPIKE BURST", "[S]", "Webs them, pulls them in, and spikes shoot out of him.", "The SPIKES bar is full. Three men at most, and it takes some health."},
             {"SPIKES ALL AROUND", "[S]", "Nobody is pulled: the spikes come at once, out of him and out of the ground.", "The SPIKES bar is full and two or more stand close around you."},
             {"RAGE", "> + [S]", "A storm of blows that hit everyone around.", "The RAGE bar is full. It takes some health."},
-            {"GROUND POUND", "v + [E]", "He beats him into the ground.", "The enemy is dazed and weak."},
+            {"GROUND POUND", "v + [E]", "He beats him into the ground.", "The enemy is dazed and at half strength or less."},
             {"TEAR HIM DOWN", "[J] > [J] > [D]", "Out of the swing he tears an enemy off his feet.", "While he swings on a web."},
             {"CHANGE THE SUIT", "hold [Q]", "He tears the black one off and throws it away.", "Only when the story is finished."},
         },
@@ -477,7 +477,7 @@ public final class PcMenu {
             {"HIS CLAWS AND KICKS", "", "He comes down beside you and strikes three to five times in a row. Step back or jump before the first one.", "After the last one he is open."},
             {"HIS FIRE", "", "The flame turns slowly after you. Over it, behind him, or far away.", ""},
             {"DO NOT SUPLEX HIM", "", "He flies up with you and slams you into the ground.", ""},
-            {"HIS BOMB IN THE CITY", "", "One minute to beat him. When it goes off, the houses fall and the mission is lost.", "He sets it when he is hurt."},
+            {"HIS BOMB IN THE CITY", "", "Beat him before the clock runs out: 2 minutes on easy, 80 seconds on normal, 50 on hard. When it goes off, the houses fall and the mission is lost.", "He sets it when he is hurt."},
             {"SANDMAN", "^ + [D]", "Break a pipe or a pump near him: only right under the falling water he gets wet, and then he can be hurt.", ""},
             {"OUT OF THE SAND", "< > < >", "On a controller: spin the right stick round and round, whole circles. On the keyboard: left and right, quickly. Then ^ + [D] pulls you out, or v + [D] washes the sand off.", ""},
             {"VENOM", "[S]", "Strike the rods together: he cannot stand the noise.", "Pick them up first with [E]."},
@@ -694,7 +694,7 @@ public final class PcMenu {
             Options.difficulty = Options.DIFFICULTIES[Math.floorMod(at + (d < 0 ? -1 : 1), Options.DIFFICULTIES.length)];
             Options.save();
         };
-        String hurts = Options.difficulty.equals("easy") ? "Hits hurt less, one attacks at a time" : Options.difficulty.equals("hard") ? "Hits hurt more, three attack at once" : "The game as it is meant";
+        String hurts = Options.difficulty.equals("easy") ? "Weak hits, he recovers, one at a time" : Options.difficulty.equals("hard") ? "Hard hits, strong enemies, three at once" : "Tough in places, two attack at once";
         r.add(new Row(word("DIFFICULTY") + ": " + word(Options.difficulty.toUpperCase()), word(hurts), () -> hard.accept(1), d -> hard.accept(d)));
         if (Options.moves) {
             Runnable blood = () -> { Options.blood = !Options.blood; Options.save(); };

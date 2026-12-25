@@ -14,7 +14,7 @@ final class Hurl {
     private Hurl() { }
 
     private static final int NEAR = 78, AIMS = 340, FAR = 400;                                 // game pixels
-    private static final int WEB = 120, PULL = 380, SWING = 700, FAST = 470, SIZE = 120;           // first he pulls it to him, then it goes over his head
+    private static final int WEB = 130, PULL = 300, SWING = 620, AT_HAND = 46, FAST = 470, SIZE = 120;           // first he pulls it to him, then it goes over his head
     private static final String SETS = "IKJLOMNPQ";                                            // the game's pictures of each kind
     private static final int[] HALF = {17, 33, 31, 38, 22, 25, 24, 20, 24, 4}, HARD = {60, 70, 50, 100, 60, 100, 70, 45, 60, 70};
     private static final int CRATE = 4;                                                        // wood: the only thing that does not ring
@@ -140,21 +140,23 @@ final class Hurl {
         Body.hold();
         Moves.place(px, py);
         if (time < WEB) return;
-        int own = startX >= px ? 1 : -1, close = px + own * Math.min(Math.abs(startX - px), 44);    // dragged over the ground until it lies at his feet
+        // off its place, in a low bow to the ground beside him: never over his own body
+        int own = Math.abs(startX - px) < 26 ? -side : startX >= px ? 1 : -1, close = (int) Body.inside(px, py - 40, px + own * AT_HAND, 18);
+        double lies = py - HALF[kind];
         double pull = Math.min(1, (time - WEB) / (double) PULL), slides = pull * pull * (3 - 2 * pull);
         if (pull < 1) {
             x = startX + (close - startX) * slides;
-            y = startY - HALF[kind] - (time / 70 % 2 == 0 && pull > .1 ? 1 : 0);
-            turn = -own * .16 * Math.sin(pull * Math.PI);
+            y = startY - HALF[kind] + (lies - startY + HALF[kind]) * slides - (kind == LID ? 5 : 14) * Math.sin(pull * Math.PI);
+            turn = -own * .3 * Math.sin(pull * Math.PI);
             return;
         }
         double part = Math.min(1, (time - WEB - PULL) / (double) SWING), soft = part * part * (3 - 2 * part);
         // from where it stood, up behind him, over his head and forward
-        double from = Math.atan2(py - 34 - (startY - HALF[kind]), close - px), start = side > 0 ? from : Math.PI - from;
+        double from = Math.atan2(py - 34 - lies, close - px), start = side > 0 ? from : Math.PI - from;
         while (start > Math.PI) start -= 2 * Math.PI;
         while (start < -Math.PI / 2 - .2) start += 2 * Math.PI;
         double angle = start < Math.PI / 2 ? start + (Math.PI * 2 - start + .15) * soft : start - (start - .15) * soft;
-        double reach = Math.hypot(close - px, py - 34 - (startY - HALF[kind])), far = reach + (62 - reach) * Math.min(1, part * 2);
+        double reach = Math.hypot(close - px, py - 34 - lies), far = reach + (62 - reach) * Math.min(1, part * 2);
         if (low > 0) {                                                                         // he stands close: over his head and down on him, like a hammer
             double end = start < Math.PI / 2 ? Math.PI * 2 - .12 : -.12;
             angle = start < Math.PI / 2 ? start + (end - start) * soft : start + (end - start) * soft;
@@ -268,11 +270,17 @@ final class Hurl {
         double sx = x - left, sy = y - top;
         if (!flies && !slung) {
             int mx = Game.num("bb", 0) - left, feet = Game.num("bc", 0) - top;
-            double part = Math.max(0, (time - WEB) / (double) (PULL + SWING));
-            int[] hand = Body.swings(g, mx, feet, sx - mx, sy - feet, part > 0 ? Math.min(1, .6 + part) : 0, part > 0);
-            if (part <= 0) Webs.shot(g, hand[0], hand[1], (int) sx, (int) sy, time / (double) WEB);
+            holds(g, mx, feet, sx, sy);
         }
         g.hang(picture, sx + Math.sin(turn) * SIZE / 2, sy - Math.cos(turn) * SIZE / 2, SIZE, SIZE, turn);
+    }
+
+    /** He shoots the web at it, leans back and hauls it in, and swings it: the web goes from his hand to the thing all the time. */
+    private static void holds(Graphics g, int mx, int feet, double sx, double sy) {
+        double part = Math.max(0, (time - WEB) / (double) (PULL + SWING)), off = sx - mx;
+        if (time < WEB + PULL * .6 && Math.abs(off) < 26) off = (off < 0 || off == 0 && side > 0 ? -1 : 1) * 26;       // it stands right behind him: he turns to it
+        int[] hand = Body.swings(g, mx, feet, off, sy - feet, part > 0 ? Math.min(1, .6 + part) : Math.min(.4, time / 200.0), false);
+        Webs.shot(g, hand[0], hand[1], (int) sx, (int) (sy + (part <= 0 ? 4 : 0)), time / (double) WEB);
     }
 
     // ---- manhole covers -----------------------------------------------------------------------------------
@@ -432,11 +440,14 @@ final class Hurl {
         int sx = (int) x - left, sy = (int) y - top;
         double tilt = flies ? Math.sin(turn * 1.7) * 2 : Math.abs(Math.sin(turn * 2)) * 6;
         if (!flies) {
-            if (slung) { iron(g, sx, sy, WIDE, 3 + (int) Math.abs(tilt), 1); return; }
+            if (slung) {                                                                             // it hangs across the web: flat below him, on its edge beside him
+                if (picture == null) picture = g.render(SIZE, SIZE, on -> iron(on, SIZE / 2, SIZE / 2, WIDE, 6, 1));
+                double lean = time < WEB ? 0 : -side * angle;
+                g.hang(picture, sx + Math.sin(lean) * SIZE / 2, sy - Math.cos(lean) * SIZE / 2, SIZE, SIZE, lean);
+                return;
+            }
             int mx = Game.num("bb", 0) - left, feet = Game.num("bc", 0) - top;
-            double part = Math.max(0, (time - WEB) / (double) (PULL + SWING));
-            int[] hand = Body.swings(g, mx, feet, sx - mx, sy - feet, part > 0 ? Math.min(1, .6 + part) : 0, part > 0);
-            if (part <= 0) Webs.shot(g, hand[0], hand[1], sx, sy, time / (double) WEB);
+            holds(g, mx, feet, sx, sy);
         } else {
             for (int i = 3; i > 0; i--) { g.setColor(i == 1 ? 0xC8C4D8 : 0x8A869A); g.fillRect(sx - side * (WIDE + i * 7) - 3, sy - 1 + i % 2 * 2, 8, 1); }
         }
@@ -517,10 +528,10 @@ final class Hurl {
         time = 0;
         meX = px;
         meY = py;
-        meUp = wall ? -230 : -190;
+        meUp = wall ? -250 : -235;
         angle = Math.atan2(side * (x - px), y - (py - 34));                                        // 0 = straight below his hands, forwards is more
         rope = slack = Math.hypot(x - px, y - (py - 34));
-        spin = 1.5;
+        spin = 2.5;
         Fury.face(side);
         Body.hold();
         Game.run("g", 7);
@@ -544,15 +555,15 @@ final class Hurl {
         Moves.place((int) Math.round(meX), (int) Math.round(meY));
         if (time < WEB) return;
         rope += (ROPE - rope) * Math.min(1, s * 7);
-        spin += (-Math.sin(angle) * 900 / rope + 26) * s;                                          // its weight, and his speed
-        spin = Math.max(-4, Math.min(9, spin));
+        spin += (-Math.sin(angle) * 900 / rope + 34) * s;                                          // its weight, and his speed
+        spin = Math.max(-4, Math.min(10, spin));
         angle += spin * s;
         x = Body.inside(meX, meY - 34, meX + side * Math.sin(angle) * rope, kind == LID ? 12 : 16);
         y = Math.min(meY - 34 + Math.cos(angle) * rope, (ground > 0 ? ground : floor) - HALF[kind]);
         turn = -side * angle * .8;
         for (int i = 0; i < Moves.people(); i++) {                                                  // already on the way round it hits whoever it meets
             boolean boss = i == 0 && Moves.boss();
-            if (Moves.alive(i) && (boss || Moves.standing(i)) && spin > 3 && side * (Moves.placeX(i) - meX) > 14 && Math.abs(Moves.placeX(i) - x) < 26 && Math.abs(Moves.placeY(i) - 28 - y) < 44) { go(); return; }
+            if (Moves.alive(i) && (boss || Moves.standing(i)) && spin > 3 && angle > .5 && side * (Moves.placeX(i) - meX) > 14 && Math.abs(Moves.placeX(i) - x) < 26 && Math.abs(Moves.placeY(i) - 28 - y) < 44) { go(); return; }
         }
         double loop = angle % (Math.PI * 2);
         if (spin > 2 && loop > 1.15 && loop < 2 || time > 1700 || lands && time > 1100) go();

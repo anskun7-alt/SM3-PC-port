@@ -153,10 +153,13 @@ final class Body {
      */
     static void balls(Graphics g, double x, double feet, int side, int time, double tx, double ty, int every, int flight, int count) {
         int n = Math.max(0, Math.min(count - 1, time / every)), in = time - n * every;
-        double kick = Math.exp(-in / 60.0), low = Math.max(0, Math.min(1, (ty - feet + 34) / 30)), beat = n % 2 == 0 ? kick : -kick;
+        double kick = Math.exp(-in / 85.0), low = Math.max(0, Math.min(1, (ty - feet + 34) / 30)), beat = n % 2 == 0 ? kick : -kick;
         double sx = 5 + 3 * low, sy = -38 + 5 * low, dx = Math.max(8, side * (tx - x) - sx), dy = ty - feet - sy, d = Math.hypot(dx, dy);
-        double[] v = {0, 1 - 2 * kick, -21, 8 + 8 * low, 14 + 12 * low, 18 + 16 * low, 4 + 14 * low, sx + dx / d * (18 + 4 * beat), sy + dy / d * (18 + 4 * beat), sx + dx / d * (18 - 4 * beat) - 2, sy + dy / d * (18 - 4 * beat) + 2,
-                15, 3, -13, 3, -1, -1, 1, 1, 4, 2.6, .9};
+        // one arm goes out with the ball while the other is drawn back to the chest, and his whole body turns with them
+        double near = 14.5 + 8.5 * beat, off = 14.5 - 8.5 * beat, done = Math.max(0, Math.min(1, (time - (count - 1) * every - 150) / 160.0));
+        double[] v = {0, 2 - 2.5 * kick + 1.5 * beat, -21 + 1.5 * kick, 8 + 8 * low + 3 * beat, 14 + 12 * low + 5 * beat, 18 + 16 * low + 7 * beat, 4 + 14 * low, sx + dx / d * near, sy + dy / d * near + 3 * (1 - beat), sx + dx / d * off - 2, sy + dy / d * off + 2 + 3 * (1 + beat),
+                15, 3, -13, 3, -1, -1, 1, 1, 4 + 1.5 * beat, 2.6, .9};
+        if (done > 0) v = Combos.mix(v, Combos.STANDS, done);                                // the last one has left his hand: he stands up again
         Puppet.draw(g, v, x, feet, side, 229, 116, true, true);
         for (int i = 0; i < count; i++) {
             double t = time - i * every;

@@ -14,7 +14,7 @@ import javax.microedition.lcdui.Graphics;
  */
 final class Goblin implements Bosses.Boss {
     private static final int CLOCK = 908, OPEN = 2200;
-    private static final int TIME = 60000;
+    private static int time() { return (int) Difficulty.by(120000, 80000, 50000); }                 // so long the bomb in the city ticks
 
     /** A razor bat in the air. */
     private static final class Bat { double x, y, vx, vy, turn; int age; boolean mine, gone, around; }                                                     // around: it flies past him first and comes from behind
@@ -68,7 +68,7 @@ final class Goblin implements Bosses.Boss {
             boolean hurt = Bosses.part(100) < 50;
             int was = fightRow;
             do fightRow = Bosses.random.nextInt(hurt ? 3 : 2); while (hurt && fightRow == was);
-            fightIn = (hurt ? 3400 : 4600) + Bosses.random.nextInt(2600);
+            fightIn = Difficulty.pause((hurt ? 3400 : 4600) + Bosses.random.nextInt(2600));
             fights = fightStep = fightAt = 0;
             landed = false;
             flown = mood == 2;
@@ -167,13 +167,13 @@ final class Goblin implements Bosses.Boss {
     @Override public double hit(int lost, int state) throws ReflectiveOperationException {
         int way = Bosses.moods()[0] == 5 ? 0 : 1;
         if (state == 1 && Math.abs(Game.num("bb", 0) - Bosses.x()) < 70) { close++; calm = 0; }
-        if (close >= 3 && grabs < 0 && way >= 0 && !Bosses.beaten()) {
+        if (close >= Difficulty.by(6, 4, 3) && grabs < 0 && way >= 0 && !Bosses.beaten()) {
             close = 0;
             grabs = 0;
             Bosses.say("TOO CLOSE!");
         }
         if (slips >= 0 && state == 1) return 0;                                            // he was not there any more
-        return (level == 10 ? .75 : .6) * (open > 0 ? 1.6 : 1);                             // he takes more than his men do; after his own bat has hit him he is open
+        return (level == 10 ? .75 : .6) * Difficulty.by(1.4, 1.15, 1) * (open > 0 ? 1.6 : 1);                             // he takes more than his men do; after his own bat has hit him he is open
     }
 
     /** Can he be there? Nothing solid, and inside the level. */
@@ -294,10 +294,10 @@ final class Goblin implements Bosses.Boss {
             seen = 1;
             homeX = Game.num("aC", x);
             homeY = Game.num("aD", y);
-            hover = Bosses.random.nextInt(100) < 70 ? 4200 + Bosses.random.nextInt(3600) : 0;
+            hover = Bosses.random.nextInt(100) < Difficulty.by(40, 60, 70) ? 4200 + Bosses.random.nextInt(3600) : 0;
             sideUp = x >= px ? 1 : -1;
             turnsIn = 2200;
-            strafeIn = 1300 + Bosses.random.nextInt(900);
+            strafeIn = Difficulty.pause(1300 + Bosses.random.nextInt(900));
         }
         if (hover <= 0) { if (seen == 2) { seen = 1; Game.setNum("aC", homeX); Game.setNum("aD", homeY); } return; }
         if (fights >= 0) return;
@@ -325,7 +325,7 @@ final class Goblin implements Bosses.Boss {
             which = luck < 25 ? 0 : luck < 46 ? 1 : luck < 63 ? 2 : luck < 80 ? 3 : 4;
         } while (which == lastAttack || which == 4 && (level == 3 && hover < 1500 || !Venom.stands() || !room(px + (x >= px ? 38 : -38), py - 1)) || which == 0 && far > Flame.REACH + 20 || which == 3 && (far > 250 || y > py - 30));
         lastAttack = which;
-        strafeIn = 1500 + Bosses.random.nextInt(1500) - (Bosses.part(100) < 50 ? 300 : 0);
+        strafeIn = Difficulty.pause(1500 + Bosses.random.nextInt(1500) - (Bosses.part(100) < 50 ? 300 : 0));
         if (which == 0) {
             flame.sweeps(px, py, x + (px >= x ? 22 : -22), y - 4, Bosses.random);
             if (Bosses.random.nextBoolean()) sideUp = -sideUp;                             // and flies over him with it
@@ -565,7 +565,7 @@ final class Goblin implements Bosses.Boss {
             return;
         }
         if ((mood == 1 || mood == 3) && free && open <= 0 && grace <= 0 && grabs < 0 && aims < 0 && !flame.on() && bats.isEmpty() && Math.abs(py - y) < 20 && Math.abs(px - x) > 56 && Math.abs(px - x) < 215 && Moves.line(px, py, x, y) && (chargeIn -= ms) < 0) {
-            chargeIn = 5500 + Bosses.random.nextInt(4000);                                 // the blades out, and at him with the glider
+            chargeIn = Difficulty.pause(5500 + Bosses.random.nextInt(4000));                                 // the blades out, and at him with the glider
             rams = 0;
             ramWay = px >= x ? 1 : -1;
             ramX = x;
@@ -581,7 +581,7 @@ final class Goblin implements Bosses.Boss {
         if (mood == 1 && blow && slipIn < 0 && grace <= 0 && open <= 0 && Math.abs(px - x) < 78 && Math.abs(py - y) < 30) {
             row++;
             int way = x >= px ? 1 : -1;
-            if (Bosses.random.nextInt(100) < 22 + row * 12 + (part < 50 ? 15 : 0) && room(x + way * 92, y)) {
+            if (Bosses.random.nextInt(100) < (22 + row * 12 + (part < 50 ? 15 : 0)) * Difficulty.by(.4, .8, 1) && room(x + way * 92, y)) {
                 slips = 0; slipSide = way; slipIn = 3800; row = 0; grabs = -1; aims = -1;
                 flame.stop();
                 Bosses.say(Bosses.random.nextBoolean() ? "TOO SLOW!" : "MISSED ME!");
@@ -692,7 +692,7 @@ final class Goblin implements Bosses.Boss {
                 flame.step(ms, at[0], at[1], px, py, Moves.safe() || Symbiote.lies());
             }
         } else if ((fireIn -= ms) < 0 && ready && aims < 0 && slips < 0 && rams < 0 && bats.isEmpty() && grabs < 0 && open <= 0 && free && !Symbiote.lies() && Flame.fits(x, y, px, py) && Moves.line(px, py, x, y)) {
-            fireIn = 6500 + Bosses.random.nextInt(3000) - (Bosses.part(100) < 50 ? 2000 : 0);
+            fireIn = Difficulty.pause(6500 + Bosses.random.nextInt(3000) - (Bosses.part(100) < 50 ? 2000 : 0));
             flame.start(px, py, x + way * 25, y - 5);
             if (Bosses.random.nextInt(3) == 0) Bosses.say("TOO HOT FOR YOU?");
         }
@@ -725,7 +725,7 @@ final class Goblin implements Bosses.Boss {
             }
         } else if ((batIn -= ms) < 0 && ready && grace <= 0 && bats.isEmpty() && open <= 0) {
             boolean hurt = Bosses.part(100) < 50;
-            batIn = 7000 + Bosses.random.nextInt(3500) - (hurt ? 2000 : 0);
+            batIn = Difficulty.pause(7000 + Bosses.random.nextInt(3500) - (hurt ? 2000 : 0));
             more = Bosses.random.nextInt(100) < (hurt ? 85 : 40) ? 1 : 0;
             pincer = more > 0 && Bosses.random.nextInt(100) < 45;
             aims = 0;
@@ -857,7 +857,7 @@ final class Goblin implements Bosses.Boss {
 
     private void bomb(int ms) throws ReflectiveOperationException {
         if (bomb < 0) {
-            if (blasts == 0 && Bosses.part(100) < 65) { bomb = TIME; Bosses.say("BEAT ME, OR THEY DIE!"); Game.run("g", 10); }
+            if (blasts == 0 && Bosses.part(100) < 65) { bomb = time(); Bosses.say("BEAT ME, OR THEY DIE!"); Game.run("g", 10); }
             return;
         }
         int before = bomb;
@@ -1018,7 +1018,7 @@ final class Goblin implements Bosses.Boss {
     /** The time that is left, at the top in the middle: black plate, the blues of the game's own frames, his pumpkin. */
     private void clock(Graphics g) {
         boolean last = bomb < 15000, lit = last && bomb / 250 % 2 == 0;
-        int seconds = (bomb + 999) / 1000, middle = g.getClipWidth() / 2, x = middle - 46, y = 30, full = TIME;
+        int seconds = (bomb + 999) / 1000, middle = g.getClipWidth() / 2, x = middle - 46, y = 30, full = time();
         box(g, 532571, x - 2, y - 2, 96, 30);
         box(g, 2637947, x - 1, y - 1, 94, 28);
         box(g, 4743323, x - 1, y - 1, 94, 1);

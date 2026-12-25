@@ -24,6 +24,9 @@ final class Fair {
     /** Is less than half of his strength left? The takedowns that end it need that: before, he would not stay where he is. */
     static boolean low(int i) throws ReflectiveOperationException { return Moves.health()[i] * 2 <= Moves.full(i); }
 
+    /** Is he all but beaten? The last blow of Maximum Spider leaves only those in the web. */
+    static boolean nearlyBeaten(int i) throws ReflectiveOperationException { return Moves.health()[i] * 10 <= Moves.full(i) * 3; }
+
     /** Can he be got hold of from close by? Dazed, worn down a little, in the middle of a row of blows, or from behind. */
     static boolean open(int i) throws ReflectiveOperationException {
         int dx = Game.num("bb", 0) - Moves.placeX(i);

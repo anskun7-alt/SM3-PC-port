@@ -39,6 +39,7 @@ final class Flips {
     private static final String[] NAMES = {"Side twist", "Front flip", "Backflip", "Dive roll", "Layout"};
     private static int kind, rolls = -1, rollWay, rollY, top, wasAir;
     private static double rollX;
+    private static int faced = 1, turned;                                                  // the side he has been looking to for a while
     private static boolean dived, diving, calm;
 
     /** The next landing is a plain one, however far he falls: he comes down from a move of his own. */
@@ -70,6 +71,8 @@ final class Flips {
     static void step(int ms, boolean free) throws ReflectiveOperationException {
         int now = Game.num("aX", 0), before = last;
         last = now;
+        int looks = Game.flag("U", false) ? 1 : -1;
+        if (looks == faced) turned = 0; else if ((turned += ms) > 160) { faced = looks; turned = 0; }
         rest = Math.max(0, rest - ms);
         if (webTime >= 0 && (webTime += ms) > 260) webTime = -1;
         if (rolls >= 0) { roll(ms); return; }
@@ -152,7 +155,7 @@ final class Flips {
         // Down in the air starts the game's own stomp at once, so Down + dodge never found him "in the air": the dive roll takes over from the stomp
         boolean stomps = now == STOMPS && Moves.downHeld() && Skills.has(Skills.AIR_FLIPS);
         if (!free || rest > 0 || !Input.ownWeb() || !Art.ready() || Game.num("ak", 0) < 2 || !(swings(now) || air(now) || stomps) || Game.flag("R", false)) return false;
-        int facing = Game.flag("U", false) ? 1 : -1, held = Moves.way();
+        int facing = faced, held = Moves.way();                                              // the key that means "back" has turned him around already
         int what = stomps ? DIVE : swings(now) || !Skills.has(Skills.AIR_FLIPS) ? TWIST : Input.upHeld() ? LAYOUT : Moves.downHeld() ? DIVE : held == 0 ? TWIST : held == facing ? FRONT : BACKS;
         if (danger()) Prompts.offer(NAMES[what], Prompts.DODGE);
         if (!Buttons.dodge) return false;
@@ -162,7 +165,7 @@ final class Flips {
         if (stomps) { diving = true; Body.hold(); }                                         // he is carried down here: the game would stomp
         spins = 0;
         shown = -1;
-        side = Game.flag("U", false) ? 1 : -1;
+        side = what == BACKS ? facing : Game.flag("U", false) ? 1 : -1;
         passed.clear();
         Game.run("g", 8);
         Art.blank(true);
@@ -372,7 +375,7 @@ final class Flips {
         } catch (ReflectiveOperationException | RuntimeException e) { webTime = -1; return; }
         if (move == FLIES) {
             double lean = Math.atan2(vy, Math.abs(vx) + 1) * side, turn = hard ? lean : lean * .5;
-            for (int n = 2; n > 0; n--) { double d = Math.max(1, Math.hypot(vx, vy)); Sprite.ghost(g, Sprite.HIM, hard ? 130 : time < 90 ? 124 : 126, px - vx / d * n * 15, feet - 26 - vy / d * n * 15, side, turn); }
+            for (int n = 1; n > 0; n--) { double d = Math.max(1, Math.hypot(vx, vy)); Sprite.ghost(g, Sprite.HIM, hard ? 130 : time < 90 ? 124 : 126, px - vx / d * n * 15, feet - 26 - vy / d * n * 15, side, turn); }
             Sprite.at(g, Sprite.HIM, hard ? 130 : time < 90 ? 124 : 126, px, feet - 26, side, turn);
         } else if (move == OFF) Sprite.at(g, Sprite.HIM, Sprite.of(BACK, time * .85), px, feet - 26, side, 0);
         else if (rolls >= 0) {                                                               // a ball close to the floor, once over his shoulder
@@ -391,29 +394,22 @@ final class Flips {
     private static void flip(Graphics g, int px, int feet) {
         double p = Math.min(1, spins / (double) SPINS), soft = p * p * (3 - 2 * p);
         if (kind == LAYOUT) {                                                              // arms wide, body straight, once over backwards
-            for (int n = 2; n > 0; n--) { double q = Math.max(0, p - n * .07); Sprite.ghost(g, Sprite.HIM, 128, px, feet - 28, side, -side * q * q * (3 - 2 * q) * Math.PI * 2); }
-            Sprite.at(g, Sprite.HIM, 128, px, feet - 28, side, -side * soft * Math.PI * 2);
+            Sprite.at(g, Sprite.HIM, 128, px, feet - 28, side, -side * (p * .65 + soft * .35) * Math.PI * 2);
             return;
         }
         if (kind == DIVE) { Sprite.at(g, Sprite.HIM, p < .25 ? 128 : 130, px, feet - 26, side, side * Math.min(1, p * 3) * 1.9); return; }   // head first
-        int[] tuck = {131, 132, 133, 134, 135, 136};
-        int n = (int) (soft * 1.5 * 5.99) % 6;                                              // one and a half turns
-        int picture = p < .1 ? 129 : p > .9 ? 120 : tuck[kind == BACKS ? 5 - n : n];
-        for (int k = 2; k > 0; k--) Sprite.ghost(g, Sprite.HIM, picture, px - side * (kind == FRONT ? 1 : -1) * k * 9, feet - 26, side, 0);
-        Sprite.at(g, Sprite.HIM, picture, px, feet - 26, side, 0);
+        int[] all = kind == BACKS ? BACK : Combos.FORWARD;                                  // once all the way round, no picture of it left out
+        Sprite.at(g, Sprite.HIM, Sprite.of(all, p * Sprite.lasts(all)), px, feet - 26, side, 0);
     }
 
-    private static final int[] AROUND = {143, 60, 142, 60, 141, 60, 153, 70, 141, 60, 142, 60, 143, 60};
+    /** Lying in the air, head first, he rolls around his own length: belly down, side, back, side, belly. A minus: that picture from the other side. */
+    private static final int[] AROUND = {216, 45, 218, 65, -142, 65, -141, 80, -142, 60, 219, 65, 217, 50};
 
-    /** Flat in the air, once around himself, a little out of the line he was in. */
+    /** Flat in the air, once around his own length, a little out of the line he was in. */
     private static void spin(Graphics g, int px, int feet) {
-        double p = Math.min(1, spins / (double) SPINS), soft = p * p * (3 - 2 * p), out = 16 * Math.sin(Math.PI * p);
+        double p = Math.min(1, spins / (double) SPINS), out = 16 * Math.sin(Math.PI * p);
         int picture = Sprite.of(AROUND, spins);
         if (swings(Game.num("aX", 0))) feet += 50;                                             // on the web he hangs below the place the game keeps for him
-        for (int n = 2; n > 0; n--) {
-            double q = Math.max(0, p - n * .07), old = q * q * (3 - 2 * q);
-            Sprite.ghost(g, Sprite.HIM, Sprite.of(AROUND, Math.max(0, spins - n * 30)), px, feet - 28 - 16 * Math.sin(Math.PI * q), side, side * old * Math.PI * 2);
-        }
-        Sprite.at(g, Sprite.HIM, picture, px, feet - 28 - out, side, side * soft * Math.PI * 2);
+        Sprite.at(g, Sprite.HIM, Math.abs(picture), px, feet - 28 - out, picture < 0 ? -side : side, 0);
     }
 }

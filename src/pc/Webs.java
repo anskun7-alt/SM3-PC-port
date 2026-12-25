@@ -72,9 +72,15 @@ final class Webs {
         }
     }
 
+    /** The pieces of him in the suit he wears now, to draw him in it when he already wears the other one (see Suit); null = no longer. */
+    private static Map<Integer, BufferedImage> lent;
+    static synchronized Map<Integer, BufferedImage> kept() { return new HashMap<>(pictures); }
+    static synchronized void wears(Map<Integer, BufferedImage> other) { lent = other; }
+
     /** One of the game's pictures of its web, in the detail the screen is drawn in; null = not there. */
     static synchronized BufferedImage picture(Graphics g, int which) {
         if (from != Game.canvas() || stamp != Textures.stamp() || scale != g.detail() || suit != Moves.black()) { pictures.clear(); suit = Moves.black(); from = Game.canvas(); stamp = Textures.stamp(); scale = g.detail(); }
+        if (lent != null && lent.get(which) != null) return lent.get(which);
         if (pictures.containsKey(which)) return pictures.get(which);
         BufferedImage p = null;
         try {

@@ -21,7 +21,8 @@ final class Suit {
     private static volatile boolean asked;
     private static volatile int time = -1;
     private static int x, y, side;
-    private static boolean toBlack;
+    private static boolean toBlack, below;
+    private static volatile java.util.Map<Integer, BufferedImage> worn;                    // the black suit he has on while the red one is already there
     private static final List<Goo> goo = new ArrayList<>();
 
     /** The level in which the story gives it to him: he begins it in red, and it comes to him. Once, not again after every defeat. */
@@ -67,7 +68,8 @@ final class Suit {
             y = Game.num("bc", 0);
             side = Game.flag("U", false) ? 1 : -1;
             grow();
-            if (!toBlack) change(false);                                                   // the red one is already there under the black
+            worn = null;
+            below = false;                                                                 // the red one comes under the black as soon as the black one has been seen here (see draw)
             time = 0;
             Body.hold();
             Game.run("g", 7);
@@ -109,6 +111,7 @@ final class Suit {
                 Game.run("x", 160);
             }
         } else {
+            if (!below && (worn != null || now > 250)) { below = true; change(false); Body.hold(); }
             if (was < 300 && now >= 300 || was < 840 && now >= 840) Game.run("g", 8);
             if (was < 1330 && now >= 1330) { Game.run("g", 9); Game.run("x", 160); }
         }
@@ -193,11 +196,12 @@ final class Suit {
     private static final int[] SUIT = {0x040C1C, 0x081424, 0x0C2034, 0x143859, 0x1A4B78, 0x245582, 0x286DB6};
 
     /** The black on him, point by point on his own picture. */
-    private static void paint(BufferedImage b, int now) {
+    private static void paint(BufferedImage b, BufferedImage old, int now) {
         int[] d = ((DataBufferInt) b.getRaster().getDataBuffer()).getData();
         int w = b.getWidth(), s = w / WIDE;
         double front = part(330, 1360, now) * 1.1, sets = part(COVERS + 30, 2000, now) * 1.05;
         double torn = .4 * part(290, 500, now) + .4 * part(830, 1090, now) + .4 * part(1120, 1340, now), wet = part(0, 240, now);
+        int[] was = old == null ? null : ((DataBufferInt) old.getRaster().getDataBuffer()).getData();
         for (int i = 0; i < d.length; i++) {
             int c = d[i], alpha = c >>> 24;
             if (alpha < 24) continue;
@@ -209,6 +213,12 @@ final class Suit {
             } else if (toBlack) edge = n * .65 + (1 - up / 56) * .35 - sets;                               // it dries into the suit, from the head down
             else edge = Math.hypot(gx - 2, (up - 35) * .9) / 46 * .72 + n * .28 - torn;                     // open at the chest first
             if (edge < 0) continue;
+            if (was != null) {                                                             // the black suit itself, its own sign and eyes on it, until it is torn away there
+                int o = was[i];
+                if (edge < .028) o = 0xFF000000 | (noise(gx * .6, up * .6) > .5 ? Goo.RIM : Goo.BODY); else if (edge < .06 || o >>> 24 < 24) o = 0xFF000000 | Goo.DARK;
+                d[i] = o | 0xFF000000;
+                continue;
+            }
             double l = ((c >> 16 & 255) * .4 + (c >> 8 & 255) * .4 + (c & 255) * .35), shine = noise(gx * .3 + 7, up * .22 - now / 190.0);
             // the suit's own colours: from its shadow to its light, as bright as he is there, and it glistens
             double bright = l / 62;
@@ -235,8 +245,13 @@ final class Suit {
         v[Puppet.HAND2_X] += 2 * shakes * Math.sin(now / 19.0);
         if (toBlack) puddle(g, mx - side * 74 * (1 - part(0, 360, now)), feet, 17 * (1 - part(420, 1250, now)), now, side);
         if (toBlack) dots(g, mx, feet, now, true);
-        BufferedImage b = g.render(WIDE, HIGH, on -> Puppet.draw(on, v, WIDE / 2.0, FEET, side, 229, 116, true, true));
-        paint(b, now);
+        BufferedImage b = g.render(WIDE, HIGH, on -> Puppet.draw(on, v, WIDE / 2.0, FEET, side, 229, 116, true, true)), old = null;
+        if (!toBlack && !below) worn = Webs.kept();
+        else if (!toBlack && worn != null) {
+            Webs.wears(worn);
+            try { old = g.render(WIDE, HIGH, on -> Puppet.draw(on, v, WIDE / 2.0, FEET, side, 229, 116, true, true)); } finally { Webs.wears(null); }
+        }
+        if (toBlack || below) paint(b, old, now);
         g.hang(b, mx, feet - FEET, WIDE, HIGH, 0);
         if (toBlack) {
             dots(g, mx, feet, now, false);
@@ -256,18 +271,30 @@ final class Suit {
         for (int pull = 0; pull < 2; pull++) {
             double p = pull == 0 ? (now - 270) / 290.0 : (now - 810) / 360.0;
             if (p <= 0 || p >= 1) continue;
-            for (int i = 0; i < 8; i++) {
-                boolean near = i % 2 == 0;
-                if (p > .72 + i * .035) continue;
-                double hx = mx + side * v[near ? Puppet.HAND_X : Puppet.HAND2_X], hy = feet + v[near ? Puppet.HAND_Y : Puppet.HAND2_Y];
-                double bx = mx + side * ((near ? 4 : -3) + (i / 2 - 1.5) * 3), by = feet - (pull == 0 ? 30 : 38) - i / 2 * 4;
-                string(g, bx, by, hx, hy, 2.6 * (1 - p) + .6, 6 * Math.sin(Math.PI * p) + i % 3, now + i * 60);
+            for (int i = 0; i <= 44; i++) {                                                 // a skin between his two hands and his chest: whole at first, then holes open in it and it hangs on in shreds
+                double u = i / 44.0;
+                double hx = mx + side * (v[Puppet.HAND2_X] + (v[Puppet.HAND_X] - v[Puppet.HAND2_X]) * u), hy = feet + v[Puppet.HAND2_Y] + (v[Puppet.HAND_Y] - v[Puppet.HAND2_Y]) * u + 5 * Math.sin(Math.PI * u);
+                double bx = mx + side * (-7 + 15 * u), by = feet - (pull == 0 ? 32 : 42) - 3 * Math.sin(Math.PI * u);
+                int n = (int) Math.max(1, Math.hypot(hx - bx, hy - by));
+                for (int k = 0; k <= n; k++) {
+                    double v2 = k / (double) n, whole = noise(u * 9 + pull * 20, v2 * 2.2 + 3) * .75 + Math.abs(v2 - .5) * .5, hole = (p - .22) * 1.35;
+                    if (whole < hole) continue;
+                    double lit = noise(u * 7 + 50, v2 * 5 + now / 260.0);
+                    box(g, whole < hole + .05 ? Goo.BODY : lit > .84 ? Goo.RIM : lit > .62 ? Goo.BODY : Goo.DARK, bx + (hx - bx) * v2, by + (hy - by) * v2 + 5 * Math.sin(Math.PI * v2) * p, 1.6);
+                }
             }
+        }
+        // what has come off hangs from his hands, and he throws it down
+        if (now > 900 && now < 1470) {
+            double held = part(900, 1200, now), off = part(1330, 1470, now), cx = v[Puppet.HAND_X] * .6 + v[Puppet.HAND2_X] * .4, cy = v[Puppet.HAND_Y] * .6 + v[Puppet.HAND2_Y] * .4;
+            double lx = cx + (38 - cx) * off, ly = cy + 3 + (-4 - cy) * off * off;
+            for (int pass = 0; pass < 2; pass++)                                            // one heap with one edge, ragged below
+                for (int k = 0; k < 9; k++) blob(g, mx + side * (lx + (k % 3 - 1) * 4.5 * (1 + off * .5) + 1.6 * Math.sin(k * 2.3 + now / 90.0)), feet + ly + k / 3 * 5 * (1 - off * .6) + 2 * Math.sin(k * 4.1 + now / 110.0), (5.4 - k / 3 * 1.3) * held, k, pass);
         }
         // thrown to the ground, and away with it
         double gone = part(1480, TORN - 40, now);
         for (int i = 0; i < 13; i++) {
-            double t = (now - 1250 - i * 9) / 1000.0, vx = 60 + i * 47 % 150, fy = -24 - 40 * t + 900 * t * t;
+            double t = (now - 1330 - i * 7) / 1000.0, vx = 60 + i * 47 % 150, fy = -24 - 40 * t + 900 * t * t;
             if (t <= 0) continue;
             double px = mx + side * (20 + vx * Math.min(t, .19)), r = 3.2 - i % 3 * .7;
             if (fy >= 0) continue;
@@ -277,7 +304,7 @@ final class Suit {
                 box(g, Goo.DARK, qx - q, qy - q, 2 * q);
             }
         }
-        if (now > 1400) puddle(g, mx + side * (38 + 80 * gone), feet, 20 * part(1400, 1500, now) * (1 - part(1800, TORN - 30, now)), now, side);
+        if (now > 1420) puddle(g, mx + side * (38 + 80 * gone), feet, 20 * part(1420, 1520, now) * (1 - part(1800, TORN - 30, now)), now, side);
     }
 
     /** Drops of it, large and small, that jump out of the ground, go round him and land on him, the higher the later. */
@@ -300,6 +327,15 @@ final class Suit {
 
     private static void box(Graphics g, int colour, double atX, double atY, double size) { g.setColor(colour); g.fillRect((int) atX, (int) atY, Math.max(1, (int) Math.round(size)), Math.max(1, (int) Math.round(size))); }
 
+    /** A round drop of it, with the light on its upper edge. */
+    private static void blob(Graphics g, double x, double y, double r, int n, int pass) {
+        if (r < .8) return;
+        double q = pass == 0 ? r + 1 : r;
+        g.setColor(pass == 0 ? Goo.BODY : Goo.DARK);
+        for (int dy = (int) -q; dy <= q; dy++) { int half = (int) Math.round(Math.sqrt(Math.max(0, q * q - dy * dy))); g.fillRect((int) x - half, (int) y + dy, half * 2 + 1, 1); }
+        if (pass == 1 && n % 4 == 0) box(g, Goo.SHINE, x - r * .3, y - r * .5, 1.5);
+    }
+
     /** It creeps: a low heap that runs ahead with thin fingers. */
     private static void puddle(Graphics g, double at, double feet, double half, int now, int way) {
         if (half < 2) return;
@@ -313,14 +349,6 @@ final class Suit {
             int far = (int) (6 + 4 * Math.sin(now / 80.0 + k * 2));
             g.setColor(Goo.DARK);
             g.fillRect((int) (way > 0 ? at + half - 2 : at - half - far + 2), (int) feet - 1 + k - 1, far, 1);
-        }
-    }
-
-    private static void string(Graphics g, double x1, double y1, double x2, double y2, double wide, double sags, int beat) {
-        int n = (int) Math.max(2, Math.hypot(x2 - x1, y2 - y1));
-        for (int pass = 0; pass < 2; pass++) for (int i = 0; i <= n; i++) {
-            double p = i / (double) n, size = Math.max(1, wide * (.45 + .9 * Math.abs(p - .5) * 1.6)), px = x1 + (x2 - x1) * p, py = y1 + (y2 - y1) * p + sags * 4 * p * (1 - p) + Math.sin(beat / 40.0 + p * 9) * .7;
-            box(g, pass == 0 ? Goo.RIM : (i + beat / 30) % 17 < 2 ? Goo.SHINE : Goo.DARK, px - size / 2 - (pass == 0 ? 1 : 0), py - size / 2 - (pass == 0 ? 1 : 0), size + (pass == 0 ? 1 : 0));
         }
     }
 

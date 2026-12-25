@@ -140,6 +140,7 @@ final class Fury {
         int[] b = BLOWS[n];
         if (in < windUp && struck < n) {
             if (in <= ms) turn(n);
+            follows(ms, windUp - in);
             Moves.pose(b[0], b[1]);
         } else {
             if (struck < n) { struck = n; blow(n == last); }
@@ -157,11 +158,23 @@ final class Fury {
         }
     }
 
+    /** They reel back from every blow, and he goes after them: the next one does not go into the air. left: until it lands. */
+    private static void follows(int ms, int left) throws ReflectiveOperationException {
+        int way = Game.flag("U", false) ? 1 : -1, least = 170;
+        for (int i = 0; i < Moves.people(); i++) if (Venom.stabbed(i, y, 30) && way * (Moves.placeX(i) - x) > -6) least = Math.min(least, way * (Moves.placeX(i) - x));
+        if (least >= 170 || least <= 44) return;
+        int to = x + way * (int) Math.ceil((least - 44) * Math.min(1, ms / (double) Math.max(ms, left)));
+        to = (int) Body.inside(x, y - 26, to, 16);
+        if (Moves.ground(to, y)) x = to;
+    }
+
     /** To the side where someone is; with enemies on both sides he goes from one to the other. */
     private static void turn(int n) throws ReflectiveOperationException {
         boolean[] there = new boolean[2];
         for (int i = 0; i < Moves.people(); i++)
             if (Venom.stabbed(i, y, 30) && Math.abs(Moves.placeX(i) - x) < REACH) there[Moves.placeX(i) >= x ? 1 : 0] = true;
+        if (!there[0] && !there[1])                                                         // all out of reach: after the nearest one
+            for (int i = 0, near = 170; i < Moves.people(); i++) { int far = Math.abs(Moves.placeX(i) - x); if (Venom.stabbed(i, y, 30) && far < near) { near = far; there[0] = Moves.placeX(i) < x; there[1] = !there[0]; } }
         if (there[0] && there[1]) face(n % 2 == 0 ? 1 : -1); else if (there[0]) face(-1); else if (there[1]) face(1);
     }
 

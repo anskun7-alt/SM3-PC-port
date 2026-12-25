@@ -69,6 +69,7 @@ final class Air {
     static void step(int ms, boolean free) throws ReflectiveOperationException {
         hands();
         forget();
+        dives();
         if (move != NONE) { if (move == LEAP) leap(ms); else fly(ms); return; }
         if (!free || !Buttons.hands() || !Art.ready() || Game.num("ak", 0) == 1 || Game.flag("R", false) || Game.flag("al", false) || Game.flag("X", false)) return;
         int now = Game.num("aX", 0);
@@ -103,9 +104,33 @@ final class Air {
         struck.clear();
         int enemy = next(130, 90);
         if (enemy < 0) { if (side * vx < 130) vx = side * 130; return; }                    // nobody there: a blow into the air
-        double rest = Math.max(0, side * (Moves.placeX(enemy) - x) - (what == KICK ? 46 : 34)), high = Moves.placeY(enemy) - 8 - y, in = .17;
+        // beside him, not in him: if need be a little back
+        double rest = Math.max(-32, side * (Moves.placeX(enemy) - x) - (what == KICK ? 48 : 40)), high = Moves.placeY(enemy) - 8 - y, in = .17;
         vx = side * Math.min(430, rest / in);
         vy = Math.max(-300, Math.min(450, high / in - HEAVY * .55 * in / 2));
+    }
+
+    private static final int DIVES = 20, SLAMS = 70;                                       // the ground slam comes down the same way, and has a blow of its own
+    private static int divedAt;
+    private static short[] hadThen;
+
+    /** Down in the air: feet first at the ground. The game only counts it when he comes down right on somebody; who stands just beside is kicked over too. */
+    private static void dives() throws ReflectiveOperationException {
+        int now = Game.num("aX", 0), before = divedAt;
+        divedAt = now;
+        if (now == SLAMS) hadThen = null;
+        if (now == DIVES && before != DIVES && before != SLAMS) hadThen = Moves.health().clone();
+        if (before != DIVES || now != LANDS || move != NONE || hadThen == null) return;
+        int px = Game.num("bb", 0), py = Game.num("bc", 0);
+        for (int i = Moves.boss() ? 1 : 0; i < Moves.people(); i++) {
+            int ex = Moves.placeX(i), way = ex >= px ? 1 : -1;
+            if (Math.abs(ex - px) > 46 || Math.abs(Moves.placeY(i) - py) > 14 || !Moves.canWeb(i) || i >= hadThen.length || Moves.health()[i] != hadThen[i]) continue;
+            mark(ex - way * 8, py - 26);
+            Game.run("g", 9);
+            Blood.splash(ex, py - 30, way, 3, py);
+            Moves.beat(i, way, 30, false);
+        }
+        hadThen = null;
     }
 
     /** The next one in front of him a blow could reach. */
@@ -189,6 +214,7 @@ final class Air {
         for (int i = 0; i < Moves.people(); i++) {
             int ex = Moves.placeX(i), ey = Moves.placeY(i), ahead = side * (ex - (int) x);
             if (struck.contains(i) || ahead < -12 || ahead > REACH || Math.abs(ey - y) > 27 || !hittable(i)) continue;
+            if (!kick && ey - y > 15 && time < OUT - 40 && !Moves.airborne(i)) continue;     // not yet: the fist would go over his head
             struck.add(i);
             stop = STOP;
             vx *= .25;

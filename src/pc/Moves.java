@@ -185,7 +185,7 @@ public final class Moves {
             Roots.hold(ms);
             Gentle.hold(ms);
             Fair.step(ms);
-            Difficulty.step();
+            Difficulty.step(ms);
             if (WallTake.busy() || !busy()) WallTake.step(ms);
             Roles.step();
             Skills.step();
@@ -511,10 +511,11 @@ public final class Moves {
     }
 
     /** So much strength gone, and he reels. */
-    static void reel(int hard) throws ReflectiveOperationException { takes(hard, true, true); }
+    static void reel(int hard) throws ReflectiveOperationException { takes(Difficulty.bearable(hard), true, true); }
 
     /** Knocked off his feet by someone who stands there. */
     static void knock(int hard, int from) throws ReflectiveOperationException {
+        hard = Difficulty.bearable(hard);
         if (Game.num("aY", 0) <= hard) { takes(hard, true, true); return; }
         takes(hard, false, true);
         noWeb();
@@ -609,7 +610,10 @@ public final class Moves {
         lifting = false;
         slamming = hits == 4;
         begin(enemy, facing, hits == 4 ? -facing : facing);
+        if (hits == 3) tieTime = -RISES;                                                  // he comes up out of the low kick first
     }
+
+    private static final int RISES = 90;
 
     static boolean air(int now) {
         return now == 8 || now == 10 || now == 11 || now == 16 || now == 19 || now == DIVE || now == SHOOTS_IN_AIR;
@@ -802,7 +806,7 @@ public final class Moves {
             boolean strong = ((byte[]) enemyKind.get(null))[i] == 2 && health[i] * 2 > full[i];
             ey[i] = (short) poundY;
             Game.run("e", i, 25);                                                         // he bounces once and stays down
-            Game.run("g", i, strong ? 80 : Math.max(80, health[i]));
+            Game.run("g", i, strong ? 80 : 120);
             Blood.splash(ex[i], poundY - 10, 0, 18, poundY);
         }
         for (int i = first; i < count && i < ex.length; i++) {
@@ -871,11 +875,11 @@ public final class Moves {
         poundSide = side;
         poundX = ex;
         poundY = ey;
-        if (!black()) return i;                                                           // the red suit wraps him up: no room needed
-        if (!Fair.low(i)) {                                                               // he has too much strength left: he would not stay there for it
-            if (Buttons.finisher && downHeld()) { Buttons.used(); Alarm.say(i, "NOT YET!"); }
+        if (!Fair.low(i)) {                                                               // he has too much strength left: he would not stay there for it, in either suit
+            if (Buttons.finisher && (black() ? downHeld() : way() == 0 && !downHeld())) { Buttons.used(); Alarm.say(i, "NOT YET!"); }
             return -1;
         }
+        if (!black()) return i;                                                           // the red suit wraps him up: no room needed
         int past = PAST, high = HIGH;                                                     // less behind him when there is a wall or an edge
         while (past > 0 && !(open(x, ex + poundSide * (past + 24), y) && ground(ex + poundSide * past, y))) past -= 6;
         while (high >= 56 && !clear(ex, y - high - 50, y - 12)) high -= 6;
@@ -2296,7 +2300,8 @@ public final class Moves {
                 if (out > 0) Webs.shot(g, hand[0], hand[1], toX, toY, out);
                 if (out > 1 && !(lifting && pushed)) Webs.wraps(g, tiedX - left, tiedY - top, (tieTime - 50 - SHOT) / 130.0, false, 0);
             } else {
-                Body.balls(g, mx, feet, side, tieTime, toX, toY, 60, SHOT - 10, 2);              // two at once: they throw him against the wall
+                if (tieTime < 0) Sprite.stands(g, Sprite.HIM, tieTime < -45 ? 147 : 105, mx, feet, side);
+                else Body.balls(g, mx, feet, side, tieTime, toX, toY, 60, SHOT - 10, 2);              // two at once: they throw him against the wall
                 if (out > 1) Webs.wraps(g, tiedX - left, tiedY - top, (tieTime - 50 - SHOT) / 130.0, false, 0);
             }
         }

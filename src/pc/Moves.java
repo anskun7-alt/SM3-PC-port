@@ -91,6 +91,7 @@ public final class Moves {
                 if (scene) Buttons.clear(); else Buttons.finish(canvas, clocks, keysPressed, true);
                 return;
             }
+            Flow.step(ms);
             boolean before = carries();
             if (rest > 0) { rest -= ms; if (!Sense.danger()) Buttons.hush(); }
             play(ms);
@@ -110,8 +111,8 @@ public final class Moves {
 
     private static int faults;
 
-    /** One move after the other: what was pressed while one was going on does not start the next, and between two of them he stands for a moment. */
-    private static final int REST = 170;
+    /** One great move after the other: a web, takedown or special pressed while one was going on does not start the next. A blow, a jump or a dodge does (see Flow). */
+    private static final int REST = 50;
     private static int rest;
 
     /** Is one of the great moves going on, in which he may have someone on his web? (Not the quick blows in the air.) */
@@ -295,6 +296,25 @@ public final class Moves {
     /** The picture for the button of the web moves: the web button, or the phone's one button. */
     static int finishButton() { return Input.ownWeb() ? Prompts.FINISH : webButton(); }
     /** With the phone's keys: was the one action button pressed? It is then used up. */
+    /** Dazed, or with a web on him. */
+    static boolean webbed(int i) throws ReflectiveOperationException { return ((boolean[]) enemyWebbed.get(null))[i]; }
+
+    /** He has just come down with the fist into the floor. */
+    static boolean slammed() { return sinceHit < STILL + 40; }
+
+    /** The game does not hear of this press of the jump button any more. */
+    static void forgetJump() throws ReflectiveOperationException {
+        synchronized (canvas) { keysPressed.setInt(canvas, keysPressed.getInt(canvas) & ~262146); }
+        Game.setFlag("o", false);
+    }
+
+    /** Off his feet and up in the air, thrown there by a blow or a throw, with some strength left: the next blow can still catch him. */
+    static boolean airborne(int i) throws ReflectiveOperationException {
+        if (i < (boss() ? 1 : 0) || i >= count() || !alive(i) || doing(i) != 38 || health()[i] <= 0) return false;
+        int below = floorBelow(placeX(i), placeY(i) - 12);
+        return below > 0 && below - placeY(i) > 14;
+    }
+
     static boolean actionPressed() throws ReflectiveOperationException {
         if (!Game.flag("q", false) && (keysPressed.getInt(canvas) & ACTION_BIT) == 0) return false;
         synchronized (canvas) { keysPressed.setInt(canvas, keysPressed.getInt(canvas) & ~ACTION_BIT); }
@@ -390,13 +410,13 @@ public final class Moves {
         Game.run("g", i, strong(i) ? 90 : Math.max(80, ((short[]) enemyHealth.get(null))[i]));
     }
 
-    /** The same after spikes: they take more than half of his strength, so only someone already hurt stays down. */
+    /** The same after spikes: they take a third of his strength, less from the big ones, so only someone already hurt stays down. */
     static void pierced(int i, int x, int y) throws ReflectiveOperationException {
         if (i >= count() || !alive(i)) return;
         ((short[]) enemyX.get(null))[i] = (short) x;
         ((short[]) enemyY.get(null))[i] = (short) y;
         Game.run("e", i, 25);
-        Game.run("g", i, Math.max(1, ((short[]) enemyFull.get(null))[i] * (Chiefs.is(i) ? 20 : kind(i) == 2 ? 40 : 60) / 100));
+        Game.run("g", i, Math.max(1, ((short[]) enemyFull.get(null))[i] * (Chiefs.is(i) ? 10 : kind(i) == 2 ? 20 : 35) / 100));
     }
 
     /** Someone a web holds: not a boss, not one the story needs. */
@@ -915,7 +935,7 @@ public final class Moves {
 
     private static int wrapping = -1, wrapTime, wrapX, wrapY;
     private static boolean wrapped;
-    private static final int ROUND = 170, ROUNDS = 6, BALL = 100;                                      // four webs, one after the other, until he is wrapped up
+    private static final int ROUND = 140, ROUNDS = 6, BALL = 100;                                      // four webs, one after the other, until he is wrapped up
 
     /** The big ones must be worn down before they can be webbed for good. */
     static boolean strong(int i) throws ReflectiveOperationException {
@@ -958,7 +978,7 @@ public final class Moves {
             beaten(i);
             Game.run("g", 9);
         }
-        if (wrapTime < ROUND * ROUNDS + 160) return;
+        if (wrapTime < ROUND * ROUNDS + 90) return;
         wrapping = -1;
         Game.run("l", 0);
     }
@@ -1935,7 +1955,7 @@ public final class Moves {
         Art.pose(Art.NOBODY);
         place(tieX, tieY);
         if ((SPRAY - was) / EVERY != (SPRAY - spraying) / EVERY && (SPRAY - spraying) / EVERY < BALLS) Game.run("g", 7);
-        if (spraying <= 0) { spraying = 0; Game.run("l", 0); }
+        if (spraying <= 0 || spraying < SPRAY - 200 && (Buttons.hands() || Buttons.dodge || Input.jumpWaits())) { spraying = 0; Game.run("l", 0); }      // he hangs there for good: the rest of the web is only for show
     }
 
     /** Someone flies on from here: into the next ones, or to the wall (see Whirl). */

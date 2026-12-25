@@ -209,6 +209,9 @@ public final class Input {
         synchronized (lock) { boolean now = jumpAsked != 0 && System.nanoTime() - jumpAsked < 160_000_000L; jumpAsked = 0; return now; }
     }
 
+    /** The same, without using it up. */
+    static boolean jumpWaits() { synchronized (lock) { return jumpAsked != 0 && System.nanoTime() - jumpAsked < 160_000_000L; } }
+
     /** Was the takedown button pressed since the last picture? (Told once.) */
     static boolean finishPressed() {
         synchronized (lock) { boolean now = finishAsked; finishAsked = false; return now; }

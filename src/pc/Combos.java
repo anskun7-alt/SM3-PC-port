@@ -25,7 +25,8 @@ final class Combos {
     private static final int[] FLIGHT = {129, 70, 130, 100}, LEGS = {124, 60, 126, 100},
             KICKS = {190, 45, 189, 110, 68, 50, 69, 55, 71, 60, 72, 60, 73, 60, 74, 60, 75, 60, 80, 60};
     private static final int SHOOTS = 130, SWINGS = 110, STOPS = 80;
-    private static final int PASS = 170, PASSES = 8, REST = 11000, TIRED = 620, STRIKES = 330, NEAR = 92;
+    private static final int BACK_AGAIN = 330;                                             // the flip kick: from then on he can do something else
+    private static final int PASS = 170, PASSES = 8, REST = 11000, TIRED = 380, STRIKES = 330, NEAR = 92, WIDE = 120;                                                // WIDE: whom the storm reaches: he flies NEAR to both sides, and his arms and legs go a little further
 
     private static int move = NONE, time, side = 1, rest, passes, strikeRest, target;
     private static double x, y, vy, fromX, fromY, toX, toY;
@@ -124,7 +125,8 @@ final class Combos {
     private static boolean away() throws ReflectiveOperationException {
         boolean jump = Input.jumpPressed();
         boolean top = move == STING && bite < 0 && stop <= 0 && time > COILS + THRUST && vy > -260;   // near the top of the Sting: a web, and he swings on (and can kick out of the swing)
-        if (!top && (move != STRIKE && move != AIR && move != OFF || move != OFF && time < SHOOTS)) return false;
+        boolean kick = move == KICK && stop <= 0 && time > BACK_AGAIN && y < floor - 12;       // over backwards after the flip kick
+        if (!top && !kick && (move != STRIKE && move != AIR && move != OFF || move != OFF && time < SHOOTS)) return false;
         Prompts.offer(top ? (thrown >= 0 || carried >= 0 ? "Swing kick" : "Swing") : "Swing away", Prompts.UP);
         if (!jump) return false;
         if (top) {
@@ -134,15 +136,7 @@ final class Combos {
         }
         int way = Moves.way() != 0 ? Moves.way() : side;
         move = NONE;
-        if (Moves.ground((int) x, (int) y + 8)) y -= 16;
-        Moves.place((int) x, (int) y);
-        Game.setFlag("U", way > 0);
-        Game.setNum("bo", way > 0 ? 0 : 2);
-        Game.setNum("bk", 17);
-        Game.setNum("bl", 0);
-        Game.setNum("bm", 0);
-        Game.run("l", 22);
-        Game.run("X");
+        Flow.swings((int) x, (int) y, way);
         return true;
     }
 
@@ -453,6 +447,7 @@ final class Combos {
                 y = floor - (time < 150 ? 10 * time / 150.0 : 10 + 46 * Math.sin(Math.min(1, (time - 150) / 470.0) * Math.PI) - 10 * Math.min(1, (time - 150) / 470.0));
                 if (!hit && time > 60 && time < 200) { hit = hurts(x + side * 30, floor, 42, 40, 50, 38); if (hit) { Game.run("x", 120); stop = 50; } }
                 if (p >= 1) { lands(); return; }
+                if (stop <= 0 && time > BACK_AGAIN && y < floor - 12 && Flow.asked()) { Flips.calm(); falls(); return; }      // he does not have to come down first
                 break;
             }
             case STRIKE: {
@@ -497,7 +492,7 @@ final class Combos {
                 if (ground > 0 && to >= ground) { floor = ground; lands(); return; }
                 y = to;
                 vy += 900 * s;
-                if (time > 640) { falls(); return; }
+                if (time > 640 || time > 110 && stop <= 0 && Flow.asked()) { Flips.calm(); falls(); return; }                // the next blow, web or turn comes right out of it
                 break;
             }
             case MOST: { storm(ms, before); if (move == NONE) return; break; }
@@ -531,7 +526,7 @@ final class Combos {
     private static void storm(int ms, int before) throws ReflectiveOperationException {
         int n = Math.min(PASSES, time / PASS);
         for (int i = Moves.boss() ? 1 : 0; i < Moves.people(); i++)                              // who is in it does not get out, unless he is one of the big ones
-            if (n < PASSES && Moves.canWeb(i) && !Moves.strong(i) && Math.abs(Moves.placeX(i) - middle) < 60 && Math.abs(Moves.placeY(i) - floor) < 20) { if (Moves.doing(i) != 22) Game.run("e", i, 22); Moves.waits(i, 600); }
+            if (n < PASSES && Moves.canWeb(i) && !Moves.strong(i) && Math.abs(Moves.placeX(i) - middle) < WIDE && Math.abs(Moves.placeY(i) - floor) < 20) { if (Moves.doing(i) != 22) Game.run("e", i, 22); Moves.waits(i, 600); }
         if (n < PASSES) {
             double p = time % PASS / (double) PASS, a = n == 0 ? fromX : passFrom(n), b = passFrom(n + 1);
             a = n == 0 ? fromX : Body.inside(middle, floor - 26, a, 16);
@@ -539,7 +534,7 @@ final class Combos {
             side = b >= a ? 1 : -1;
             x = a + (b - a) * soft(p);
             y = floor - new int[] {0, 24, 6, 40, 0, 30, 12, 46}[n] - 8 * Math.sin(p * Math.PI);
-            if (passes < n && p > .45) { passes = n; hurts(middle, floor, 58, 24, 9, 22); if (n % 2 == 0) Game.run("g", 8); }
+            if (passes < n && p > .45) { passes = n; hurts(middle, floor, WIDE, 24, 9, 22); if (n % 2 == 0) Game.run("g", 8); }
             if (n % 2 == 1) side = b >= a ? 1 : -1;
             return;
         }
@@ -549,7 +544,7 @@ final class Combos {
         if (t < 260) { x += (middle - x) * Math.min(1, ms / 60.0); y = floor - top * Math.sin(Math.min(1, t / 240.0) * Math.PI / 2); return; }
         if (t < 400) { double p = (t - 260) / 140.0; y = floor - top * (1 - p * p); return; }
         y = floor;
-        if (!hit) { hit = true; Game.run("x", 320); Game.run("g", 9); Moves.dust(middle, floor); hurts(middle, floor, 64, 24, black ? 60 : 40, 38); if (black) Fair.cost(60); else ties(); }
+        if (!hit) { hit = true; Game.run("x", 320); Game.run("g", 9); Moves.dust(middle, floor); hurts(middle, floor, WIDE, 24, black ? 60 : 40, 38); if (black) Fair.cost(60); else ties(); }
         if (t > 400 + TIRED) { done(); }
     }
 

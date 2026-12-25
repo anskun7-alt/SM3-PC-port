@@ -45,7 +45,7 @@ final class Roles {
     /** The last one of a group: he has lost heart. */
     static boolean lostHeart(int i) throws ReflectiveOperationException { return coward >= 0 && Moves.clockOf(i) == coward; }
 
-    private static boolean plainBlow() {
+    static boolean plainBlow() {
         int s = Game.num("aX", 0);
         return s == 38 || s == 39 || s == 36 || s == 37 || s == 26 || s == 27 || s == 30 || s == 31;
     }

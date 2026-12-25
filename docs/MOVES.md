@@ -23,9 +23,10 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 
 | Move | Press | What it does | When it works |
 |---|---|---|---|
-| Punch and kick | **A**, **A**, **A**, **A** | Four blows. The last one throws him off his feet. | It works without an enemy too: the row keeps going. |
+| Punch and kick | **A**, **A**, **A**, **A** | Four blows. The last one throws him off his feet. Nobody left in front: he leaps to the next one, and the row goes on there. | It works without an enemy too. |
+| One into the next | **A**, **Jump**, **D** or **W** | When a blow has landed or the web is away, press the next move: he does not wait for the end. **Jump** jumps out of the blow, in the air it is a swing. |  |
 | Leap at him | **A** | He leaps at an enemy who stands some steps away. |  |
-| Air punch and kick | **Jump**, **A**, **A** | Two blows in the air. |  |
+| Air punch and kick | **Jump**, **A**, **A** | Two blows in the air. They also hit a man who is still flying. **Jump** after it: he swings on. | The same man three times, then he has to come down. |
 | Dive kick | **Jump**, Down | Straight down, feet first. |  |
 | Swing kick | **Jump**, **Jump**, **A** | Out of a swing, with both feet. In the black suit it is the swing smash. | While he swings on a web. |
 | Turn to the other side | A direction twice | He leaps that way. |  |
@@ -94,9 +95,9 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 |---|---|---|---|
 | Hits give health | On its own | The black suit takes a little health all the time. Every hit gives some of it back. |  |
 | Venom spikes | **Jump**, **Q** | His fist hits the ground and spikes shoot up under everyone near. | In the air, and the SPIKES bar is full. |
-| Spike burst | **Q** | Webs them, pulls them in, and spikes shoot out of him. | The SPIKES bar is full. |
+| Spike burst | **Q** | Webs them, pulls them in, and spikes shoot out of him. | The SPIKES bar is full. Three men at most, and it takes some health. |
 | Spikes all around | **Q** | Nobody is pulled: the spikes come at once, out of him and out of the ground. | The SPIKES bar is full and two or more stand close around you. |
-| Rage | Right + **Q** | A storm of blows that hit everyone around. | The RAGE bar is full. Afterwards he is out of breath. |
+| Rage | Right + **Q** | A storm of blows that hit everyone around. | The RAGE bar is full. It takes some health. |
 | Ground pound | Down + **E** | He beats him into the ground. | The enemy is dazed and weak. |
 | Tear him down | **Jump**, **Jump**, **D** | Out of the swing he tears an enemy off his feet. | While he swings on a web. |
 | Change the suit | hold **Q** | He tears the black one off and throws it away. | Only when the story is finished. |
@@ -190,6 +191,19 @@ them; the big man cannot be yanked; the last thug of a group gives up. Weak and 
 | Swing kick out of the Sting | Jump at the top of the Spider Sting | A web, and he swings feet first into the man, takes him along on his feet and kicks him off at the far end. The man must still be in the air |
 | Web him to what is near | E | Close to a man who is beaten or down to a fifth of his health: to the floor if he is on it, in the air to the wall or ceiling beside him. He cannot get out. Also at the top of the Sting and after the swing kick |
 | Dive roll onto the ground | Down + W during the stomp | Head first down, then the ground roll |
+| Up again | Jump on the ground | He jumps to his feet. Left or right + W: he rolls away |
+
+The moves run into one another: nothing waits for the end of a move any more once its blow has landed. In numbers:
+
+| | Before | Now |
+|---|---|---|
+| Air punch, air kick | 40, 60 | 30, 45 |
+| A plain blow on a dazed or webbed man | 4 | 10 |
+| Rage, all of it, on one man | about 330 | 160 |
+| Spikes, share of his full strength (normal, big, leader) | 60 / 40 / 20 % | 35 / 20 / 10 % |
+| Health they cost: burst, spikes from the air, rage | 50, 50, 70 | 80, 80, 120 |
+| Maximum Spider and the storm | mostly the nearest man | also those near him |
+
 
 Settings > Display > GAME switches between three ways to play in one line: ORIGINAL (the game as it was), ENHANCED
 (the original game with the new pictures) and EVERYTHING NEW (new pictures, moves, combos and skills).

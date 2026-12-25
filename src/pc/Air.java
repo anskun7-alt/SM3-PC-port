@@ -68,6 +68,7 @@ final class Air {
 
     static void step(int ms, boolean free) throws ReflectiveOperationException {
         hands();
+        forget();
         if (move != NONE) { if (move == LEAP) leap(ms); else fly(ms); return; }
         if (!free || !Buttons.hands() || !Art.ready() || Game.num("ak", 0) == 1 || Game.flag("R", false) || Game.flag("al", false) || Game.flag("X", false)) return;
         int now = Game.num("aX", 0);
@@ -120,7 +121,17 @@ final class Air {
 
     private static boolean hittable(int i) throws ReflectiveOperationException {
         if (!Moves.alive(i) || Game.num("ak", 0) == 4 && i == 3) return false;
+        if (move != LEAP && move != NONE && Moves.airborne(i)) return caught(i) < CATCHES;  // he is still up in the air: once more, but not for ever
         return i == 0 && Moves.boss() ? !Game.ask("k", true) : (Moves.standing(i) || Moves.doing(i) == 22) && !Moves.thrown(i);
+    }
+
+    /** How often he has been hit in the air without having touched the ground: by their clocks. */
+    private static final java.util.Map<Integer, Integer> up = new java.util.HashMap<>();
+    private static final int CATCHES = 3;
+    private static int caught(int i) throws ReflectiveOperationException { return up.getOrDefault(Moves.clockOf(i), 0); }
+    private static void forget() throws ReflectiveOperationException {
+        if (up.isEmpty()) return;
+        for (java.util.Iterator<Integer> it = up.keySet().iterator(); it.hasNext();) { int i = Troopers.find(it.next()); if (i < 0 || !Moves.alive(i) || Moves.doing(i) != 38 && Moves.doing(i) != 22) it.remove(); }
     }
 
     private static void fly(int ms) throws ReflectiveOperationException {
@@ -155,6 +166,10 @@ final class Air {
         Moves.place((int) Math.round(x), (int) Math.round(y));
         if (time >= wind && time < out) land(kick);
         if (!kicked && !kick && time > wind + 50 && Buttons.hands()) { Buttons.handsUsed(); kicked = true; blow(KICK); return; }
+        if (stop <= 0 && time > wind + 70) {                                                // the blow has landed, or gone by: out of it into a swing, or a turn in the air
+            if (Input.jumpWaits()) { Input.jumpPressed(); move = NONE; Flow.swings((int) x, (int) y, Moves.way() != 0 ? Moves.way() : side); return; }
+            if (Buttons.dodge) time = out + 60;
+        }
         if (time < out + 60) return;
         move = NONE;                                                                        // the game lets him fall on from here
         Game.run("l", FALLS);
@@ -183,7 +198,9 @@ final class Air {
             Game.run("x", kick ? 140 : 70);
             Blood.splash(ex, ey - 38, side, kick ? 5 : 3, ey);
             if (i == 0 && Moves.boss()) { Game.run("p", kick ? 30 : 20); continue; }
-            Moves.beat(i, side, kick ? 60 : 40, kick);
+            boolean flies = Moves.airborne(i);
+            if (flies) up.merge(Moves.clockOf(i), 1, Integer::sum);
+            Moves.beat(i, side, kick ? 45 : 30, kick || flies);
         }
     }
 
@@ -204,9 +221,46 @@ final class Air {
         Buttons.handsUsed();
         Fury.face(side);
         move = LEAP;
+        then = 0;
         time = 0;
         held();
         leap(0);
+    }
+
+    private static int then;                                                                // the blow of the row that follows the leap, 0 = the first one
+
+    /** In the middle of a row of blows, with nobody within reach in front of him: on to the next one, before him or behind him, and the row goes on there. False = he hits where he stands. */
+    static boolean goesOn(int next) throws ReflectiveOperationException {
+        if (!Options.moves || move != NONE || !Art.ready() || Game.num("ak", 0) < 2 || Game.flag("R", false)) return false;      // (with the game's own moves only, nobody would bring him down from the leap)
+        x = Game.num("bb", 0);
+        y = Game.num("bc", 0);
+        if (!Moves.ground((int) x, (int) y)) return false;
+        int facing = Game.flag("U", false) ? 1 : -1, first = Moves.way() != 0 ? Moves.way() : facing;
+        for (int i = 0; i < Moves.people(); i++) {                                          // the one he is hitting still reels from it: that is not "nobody"
+            int off = facing * (Moves.placeX(i) - (int) x);
+            if (first == facing && off > -8 && off < 58 && Moves.alive(i) && Math.abs(Moves.placeY(i) - y) < 20 && (Moves.standing(i) || Moves.doing(i) == 22 || Moves.doing(i) == 23)) return false;
+        }
+        for (int way : new int[] {first, -first}) {
+            side = way;
+            int enemy = next(150, 10);
+            if (enemy < 0) continue;
+            int far = way * (Moves.placeX(enemy) - (int) x);
+            if (far < 58) { if (way != facing) Fury.face(way); return false; }               // he stands beside him: a turn, and the blow
+            from = (int) x;
+            to = Moves.placeX(enemy) - way * 34;
+            boolean open = true;
+            for (int at = from; way * (to - at) > 0; at += way * 11) open &= Moves.ground(at, (int) y);
+            if (!open) continue;
+            high = Math.min(16, far / 8);
+            Fury.face(way);
+            move = LEAP;
+            then = next;
+            time = 0;
+            held();
+            leap(0);
+            return true;
+        }
+        return false;
     }
 
     private static void leap(int ms) throws ReflectiveOperationException {
@@ -214,12 +268,13 @@ final class Air {
         if (Game.ask("h", false)) { move = NONE; return; }                                  // he was hit
         if (Game.num("aX", 0) != Venom.HELD) held();                                        // with no floor under him the game lets him fall: not now
         Moves.noWeb();
-        int takes = 90 + Math.abs(to - from);
+        int takes = 80 + Math.abs(to - from) * 9 / 10;
         double part = Math.min(1, time / (double) takes);
         if (part < .28) Art.picture(13); else if (part < .62) Art.picture(128); else Art.pose(Art.AIR_WIND);
         Moves.place((int) Math.round(from + (to - from) * part), (int) Math.round(y - high * Math.sin(part * Math.PI)));
         if (part < 1) return;
         move = NONE;
+        if (then != 0) { Game.run("y"); Game.run("l", then); Game.setNum("bk", then + 1); then = 0; return; }
         Game.run("l", 0);
         Game.run("y");
         if (Game.num("br", -1) < 0) { Buttons.again(); return; }
@@ -235,6 +290,8 @@ final class Air {
         if (health != null && health.length == now.length && Buttons.hits() > 0)
             for (int i = 0; i < Moves.people(); i++) {
                 int lost = health[i] - now[i], way = Moves.placeX(i) >= Game.num("bb", 0) ? 1 : -1;
+                // the phone took only a fifth off a dazed man, to make one use the finishing move; it made a simple row of blows endless. Now it is half
+                if (lost > 0 && lost <= 5 && !(i == 0 && Moves.boss()) && Moves.alive(i) && now[i] > 0 && Moves.far(i) < 70 && Math.abs(Moves.placeY(i) - Game.num("bc", 0)) < 50 && Roles.plainBlow()) Game.run("g", i, 6);
                 if (lost > 0 && lost < 300 && Moves.far(i) < 70 && Math.abs(Moves.placeY(i) - Game.num("bc", 0)) < 50) mark(Moves.placeX(i) - way * 8, Moves.placeY(i) - (Buttons.hits() == 3 ? 24 : 36));
             }
         health = now.clone();

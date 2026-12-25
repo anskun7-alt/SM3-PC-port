@@ -341,6 +341,10 @@ final class Flips {
             return;
         }
         vy += 900 * s;                                                                     // he flips back off him
+        if (time > 110) {                                                                  // and out of that comes the next blow, web, turn or swing
+            if (Input.jumpWaits()) { Input.jumpPressed(); move = NONE; Flow.swings((int) x, (int) y, Moves.way() != 0 ? Moves.way() : side); return; }
+            if (Flow.asked()) { Moves.place((int) x, (int) y); calm(); falls(); return; }
+        }
         x = Body.inside(x, y - 26, x + vx * s, 16);
         double to = y + vy * s;
         if (vy < 0 && Moves.solid((int) x, (int) to - 54)) { vy = 0; to = y; }

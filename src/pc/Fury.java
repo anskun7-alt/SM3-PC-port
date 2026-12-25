@@ -50,7 +50,7 @@ final class Fury {
             List<Integer> close = around();
             begin(BURST);
             Spikes.used();
-            Fair.cost(50);
+            Fair.cost(80);
             thorns = close.size() > 1;
             if (thorns) {                                                                  // they are here already
                 for (int i : close) caught.add(new int[] {i, Moves.placeX(i), Moves.placeY(i), Moves.placeX(i)});
@@ -128,7 +128,7 @@ final class Fury {
     /** Wind-up and blow: which animation and which step of it. Punches, high and low kicks, a flying kick. */
     private static final int[][] BLOWS = {{38, 2, 39, 0}, {36, 2, 36, 3}, {28, 0, 28, 1}, {30, 1, 31, 0}, {36, 2, 36, 3}, {38, 2, 39, 0}, {26, 2, 26, 3}, {28, 0, 28, 1},
                                           {36, 2, 36, 3}, {30, 1, 31, 0}, {38, 2, 39, 0}, {69, 0, 6, 1}};
-    private static final int WIND = 55, ONE = 150, REACH = 78, END = 1100;                              // at the end he kneels there, out of breath: that is the price
+    private static final int WIND = 55, ONE = 150, REACH = 78, END = 700;                              // at the end he kneels there, out of breath: that is the price
     private static int struck;
     private static final List<int[]> marks = new ArrayList<>();                             // where a blow landed, and when
 
@@ -152,7 +152,7 @@ final class Fury {
         if (n == last && in > END) {
             move = NONE;
             rage = 0;
-            Fair.cost(70);
+            Fair.cost(120);
             Game.run("l", 0);
         }
     }
@@ -174,7 +174,7 @@ final class Fury {
             marks.add(new int[] {ex - way * 6, ey - 24 - (struck * 13) % 22, time});
             Blood.splash(ex, ey - 34, way, last ? 10 : 3, ey);
             if (i == 0 && Moves.boss()) { if (last || struck % 4 == 2) Game.run("p", last ? 40 : 15); continue; }
-            Moves.beat(i, way, last ? 70 : 24, last);
+            Moves.beat(i, way, last ? 50 : 10, last);                                       // 160 in all for everyone in reach (it was 334)
         }
     }
 
@@ -215,7 +215,7 @@ final class Fury {
         for (int i = 0; i < Moves.people() && all.size() < 8; i++)
             if (Moves.canWeb(i) && Math.abs(Moves.placeX(i) - x) < FAR && Math.abs(Moves.placeY(i) - y) < 70 && Moves.line(x, y, Moves.placeX(i), Moves.placeY(i))) all.add(i);
         int from = x;
-        while (all.size() > 4) {                                                             // the four nearest
+        while (all.size() > 3) {                                                             // the three nearest
             int far = all.get(0);
             for (int i : all) if (Math.abs(Moves.placeX(i) - from) > Math.abs(Moves.placeX(far) - from)) far = i;
             all.remove((Integer) far);

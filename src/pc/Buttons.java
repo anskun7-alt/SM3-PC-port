@@ -62,7 +62,7 @@ final class Buttons {
     static boolean takedown() { return web || finisher; }
 
     /** Between two moves: a press that was meant for the one before is forgotten. */
-    static void hush() { web = finisher = dodge = special = kept = false; webAgo = finishAgo = 999; }
+    static void hush() { web = finisher = special = kept = false; webAgo = finishAgo = 999; }
 
     static void clear() { web = punch = finisher = dodge = special = kept = false; close = target = -1; }
 
@@ -82,7 +82,7 @@ final class Buttons {
     /** At the end of a picture: what no move has used. free = no move of ours is going on. */
     static void finish(Object canvas, Field clocks, Field keysPressed, boolean free) throws ReflectiveOperationException {
         ball((short[]) clocks.get(canvas));
-        if (!free) { punch = false; return; }
+        if (!free) return;                                                     // a press near the end of a move waits for that end (see begin), and starts the next one
         boolean asked = Game.num("ak", 0) != 1 || light();                     // the first level listens only to the buttons it shows
         if (web && asked) web(canvas, keysPressed);
         if (punch) punch(canvas, keysPressed, asked);
@@ -107,11 +107,14 @@ final class Buttons {
 
     private static void punch(Object canvas, Field keysPressed, boolean asked) throws ReflectiveOperationException {
         int now = Game.num("aX", 0);
-        if (hits() > 0 && now != 12) return;                                   // in the middle of a blow: it waits for the end of it
-        if (air(now) || now == 70 || now == WIND_UP || now == OUT) return;
-        if (now == 12 && Game.num("ak", 0) != 1) {                             // the row goes on, also with nobody there (the game itself often misses the press when it comes early)
+        boolean over = Flow.landed();                                          // the blow has landed: the next one does not wait until the arm is back
+        if (hits() > 0 && now != 12 && !over) return;                          // in the middle of a blow: it waits for the end of it
+        if (air(now) || now == 6 && Options.moves || now == 70 || now == WIND_UP || now == OUT) return;
+        if (now <= 5 && Flow.slips()) return;
+        if ((now == 12 || over) && Game.num("ak", 0) != 1) {                             // the row goes on, also with nobody there (the game itself often misses the press when it comes early)
             punch = false;
             int next = new int[] {HIT, 36, 26, 30, HIT}[hits()];
+            if (Air.goesOn(next)) return;                                      // nobody within reach any more, but someone a few steps away: he takes the row to him
             Game.run("l", next);
             Game.setNum("bk", next + 1);
             return;
@@ -123,6 +126,7 @@ final class Buttons {
         boolean somebody = Game.num("br", -1) >= 0 && Moves.standing(Game.num("br", -1));
         boolean thing = Game.num("bs", -1) >= 0 || Game.num("bt", -1) >= 0 || Game.flag("E", false) && Game.flag("F", false) && !Game.ask("k", true);
         if (somebody || thing) { Game.run("V"); return; }
+        if (Game.flag("R", false)) return;                                      // he clings to a wall: no blow into the air, he would only fall off
         Game.setFlag("R", false);                                              // nobody there: he hits the air, where the phone shot a web
         Game.run("l", HIT);
         Game.setNum("bk", HIT + 1);

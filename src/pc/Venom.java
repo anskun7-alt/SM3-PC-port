@@ -16,7 +16,7 @@ import javax.microedition.lcdui.Graphics;
 final class Venom {
     private Venom() { }
 
-    private static final int REACH = 140, MOST = 4, AIM = 190, WIND_UP = 70, SPREAD = 380, STAB = 90, HOLD = 1500, FREE = 1720, GONE = 2100;
+    private static final int REACH = 140, MOST = 3, AIM = 190, WIND_UP = 70, SPREAD = 380, STAB = 90, HOLD = 1500, FREE = 1720, GONE = 2100;
     private static final int LIFT = 24, LOW = 1, BACK = 13, FRONT = 15;      // the floor is seen from a little above: so far behind and before the feet
     /** What he is doing for the game meanwhile: one of its own moves in which nobody can hit him. */
     static final int HELD = 32;
@@ -47,7 +47,7 @@ final class Venom {
         if (!Buttons.special || Combos.wants()) return;
         Buttons.used();
         Spikes.used();
-        Fair.cost(50);
+        Fair.cost(80);
         side = Game.flag("U", false) ? 1 : -1;
         lift = Math.max(7, 58 - (y - fromY));                                              // out of a low jump he rises first
         while (lift > 7 && (Moves.solid(x, fromY - lift - 50) || Moves.solid(x, fromY - lift - 28))) lift -= 3;

@@ -38,17 +38,17 @@ final class Blast {
         x = Game.num("bb", 0);
         y = Game.num("bc", 0);
         List<Integer> near = near();
-        boolean many = !Moves.black() && web >= FULL && near.size() > 2, close = beside() > 1;
-        if (many) Prompts.offer("Web blast", Prompts.UP, Prompts.FINISH);
-        if (close) Prompts.offer("Leg sweep", Prompts.DOWN, Prompts.FINISH);
-        if (!Buttons.finisher) return;
-        if (Input.upHeld() && !Moves.black() && web >= FULL && !near.isEmpty()) {
+        boolean blast = Skills.has(Skills.BLAST), sweeps = Skills.has(Skills.SWEEP), many = blast && !Moves.black() && web >= FULL && near.size() > 2, close = sweeps && beside() > 1;
+        if (many) Prompts.offer("Web blast", Prompts.SPECIAL);
+        if (close) Prompts.offer("Leg sweep", Prompts.DOWN, Prompts.ACTION);
+        if (blast && Buttons.special && !Combos.wants() && !Input.upHeld() && Moves.way() == 0 && !Moves.black() && web >= FULL && !near.isEmpty()) {
             caught.clear();
             caught.addAll(near);
             web = 0;
             begin(BLAST);
             Game.run("g", 7);
-        } else if (Moves.downHeld() && Art.ready() && beside() > 0) {
+        } else if (sweeps && Buttons.hands() && Moves.downHeld() && Art.ready() && beside() > 0) {
+            Buttons.handsUsed();
             down.clear();
             begin(SWEEP);
         }

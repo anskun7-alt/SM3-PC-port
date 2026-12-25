@@ -30,7 +30,7 @@ import javax.swing.SwingUtilities;
 public final class StartWindow {
     private StartWindow() { }
 
-    public static final int W = 640, H = 400;
+    public static final int W = 760, H = 400;                        // the shape of the wide main menu picture
 
     private static final Color TOP = new Color(9, 16, 38), BOTTOM = new Color(24, 52, 110), RED = new Color(200, 24, 30),
             SOFT = new Color(176, 190, 220), GOOD = new Color(120, 220, 140), WARN = new Color(255, 196, 90);
@@ -45,8 +45,8 @@ public final class StartWindow {
             this.game = game;
             setLayout(null);
             setPreferredSize(new Dimension(W, H));
-            choose.setBounds(40, 300, 230, 48);
-            play.setBounds(W - 40 - 230, 300, 230, 48);
+            play.setBounds(W - 300, 262, 300, 34);                                   // as in the game's menu: the rows at the right, under the sign
+            choose.setBounds(W - 300, 298, 300, 34);
             add(choose);
             add(play);
             refresh();
@@ -68,31 +68,39 @@ public final class StartWindow {
             Graphics2D g = (Graphics2D) g0.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g.setPaint(new GradientPaint(0, 0, TOP, 0, H, BOTTOM));
-            g.fillRect(0, 0, getWidth(), getHeight());
-            g.setColor(RED);
-            g.fillRect(40, 92, 64, 4);
-
+            BufferedImage wall = wallpaper();
+            if (wall != null) {                                                          // the enhanced game's own main menu: the black suit in the rain
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                double k = Math.max(getWidth() / (double) wall.getWidth(), getHeight() / (double) wall.getHeight());
+                int w = (int) Math.ceil(wall.getWidth() * k), h = (int) Math.ceil(wall.getHeight() * k);
+                g.drawImage(wall, (getWidth() - w) / 2, (getHeight() - h) / 2, w, h, null);
+            } else {
+                g.setPaint(new GradientPaint(0, 0, Color.BLACK, 0, H, new Color(58, 84, 130)));
+                g.fillRect(0, 0, getWidth(), getHeight());
+                g.setColor(Color.WHITE);
+                g.setFont(new Font(Font.SANS_SERIF, Font.BOLD | Font.ITALIC, 38));
+                g.drawString("SM3", W - 40 - g.getFontMetrics().stringWidth("SM3"), 150);
+            }
+            g.setPaint(new GradientPaint(0, H - 130, new Color(0, 0, 0, 0), 0, H - 40, new Color(0, 0, 0, 190)));   // the game's menu grows dark towards the bottom
+            g.fillRect(0, H - 130, W, 130);
+            g.setColor(Color.BLACK);                                                      // and its bar at the foot: what the keys do
+            g.fillRect(0, H - 24, W, 24);
+            g.setColor(new Color(255, 255, 255, 70));
+            g.fillRect(0, H - 25, W, 1);
+            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
             g.setColor(Color.WHITE);
-            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD | Font.ITALIC, 38));
-            g.drawString("SM3", 40, 74);
-            g.setColor(SOFT);
-            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+            g.drawString("Enter: Play", 10, H - 8);
             String v = "PC version " + Home.VERSION;
-            g.drawString(v, W - 40 - g.getFontMetrics().stringWidth(v), 72);
+            g.drawString(v, W - 10 - g.getFontMetrics().stringWidth(v), H - 8);
 
-            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-            g.drawString("GAME FILE", 40, 136);
-            g.setColor(new Color(255, 255, 255, 22));
-            g.fillRoundRect(40, 146, W - 80, 54, 10, 10);
-            g.setColor(new Color(255, 255, 255, 60));
-            g.drawRoundRect(40, 146, W - 80, 54, 10, 10);
-            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 16));
+            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD | Font.ITALIC, 12));
+            g.setColor(SOFT);
+            g.drawString("GAME FILE", 16, H - 92);
+            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
             g.setColor(game != null ? Color.WHITE : SOFT);
             String path = game != null ? game.getAbsolutePath() : "No game file chosen yet";
-            g.drawString(shorten(path, g.getFontMetrics(), W - 80 - 32), 56, 179);
-
-            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+            g.drawString(shorten(path, g.getFontMetrics(), W - 330), 16, H - 74);
+            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
             String line1, line2 = "";
             if (wrong != null) {
                 g.setColor(WARN);
@@ -110,15 +118,28 @@ public final class StartWindow {
                 g.setColor(GOOD);
                 line1 = "Ready to play.";
             }
-            g.drawString(line1, 40, 228);
+            g.drawString(shorten(line1, g.getFontMetrics(), W - 330), 16, H - 54);
             g.setColor(SOFT);
-            if (!line2.isEmpty()) g.drawString(line2, 40, 248);
-
-            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-            g.setColor(new Color(176, 190, 220, 170));
-            g.drawString("Enter = Play.  Everything else is set inside the game: Settings.", 40, H - 22);
+            if (!line2.isEmpty()) g.drawString(shorten(line2, g.getFontMetrics(), W - 330), 16, H - 38);
             g.dispose();
         }
+    }
+
+    private static BufferedImage wall;
+    private static boolean looked;
+
+    /** The wide main menu picture of the enhanced graphics, when the textures folder has one. */
+    static BufferedImage wallpaper() {
+        if (looked) return wall;
+        looked = true;
+        try {
+            File[] all = Textures.folder().listFiles();
+            if (all != null) for (File f : all) {
+                String n = f.getName().toLowerCase();
+                if (f.isFile() && n.startsWith("main menu") && n.endsWith(".png")) { wall = javax.imageio.ImageIO.read(f); break; }
+            }
+        } catch (Exception | LinkageError e) { wall = null; }
+        return wall;
     }
 
     /** The path with its middle left out when it is too long for the space. */
@@ -142,22 +163,22 @@ public final class StartWindow {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 boolean on = isEnabled(), over = getModel().isRollover() || isFocusOwner(), down = getModel().isPressed();
-                Color fill = main ? (on ? (down ? RED.darker() : over ? new Color(226, 40, 46) : RED) : new Color(90, 60, 70))
-                        : new Color(255, 255, 255, down ? 70 : over ? 50 : 30);
-                g.setColor(fill);
-                g.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
-                if (!main || isFocusOwner()) {
-                    g.setColor(new Color(255, 255, 255, isFocusOwner() ? 200 : 90));
-                    g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+                int w = getWidth(), h = getHeight();
+                if (over && on) {                                                         // the chosen row: the game's slanted blue bar, out to the edge
+                    g.setColor(down ? new Color(8, 50, 130) : new Color(14, 74, 170));
+                    g.fillPolygon(new int[] {h / 2 + 20, w, w, 20}, new int[] {2, 2, h - 2, h - 2}, 4);
                 }
                 g.setFont(getFont());
-                g.setColor(on ? Color.WHITE : new Color(255, 255, 255, 110));
                 FontMetrics m = g.getFontMetrics();
-                g.drawString(getText(), (getWidth() - m.stringWidth(getText())) / 2, (getHeight() + m.getAscent() - m.getDescent()) / 2);
-                g.dispose();
+                String text = getText().toUpperCase();
+                int tx = w - 16 - m.stringWidth(text), ty = (h + m.getAscent() - m.getDescent()) / 2;
+                g.setColor(new Color(0, 0, 0, 170));
+                g.drawString(text, tx + 1, ty + 1);
+                g.setColor(on ? Color.WHITE : new Color(255, 255, 255, 110));
+                g.drawString(text, tx, ty);                g.dispose();
             }
         };
-        b.setFont(new Font(Font.SANS_SERIF, Font.BOLD, main ? 19 : 15));
+        b.setFont(new Font(Font.SANS_SERIF, Font.BOLD | Font.ITALIC, 17));
         b.setContentAreaFilled(false);
         b.setBorderPainted(false);
         b.setFocusPainted(false);

@@ -37,6 +37,9 @@ final class Goblin implements Bosses.Boss {
     private double toDiveX, toDiveY, endDiveX, lean;                                       // where his swoop goes through, and where it ends; how he lies in the air
     private boolean turned;                                                                // he has come back once with the glider
     private int stops = -1;                                                                // he brakes after it
+    private int rear = -1, settles, rearSide = 1, rearFrom;                                // for the fire the glider's nose comes up and he crouches over it: so long already; so long until he stands again; which way; his picture before
+    private double rearDown;                                                               // how far down the fire goes, seen from where he looks
+    private static final int REARS = 220, SETTLES = 180;
 
     // ---- his hands: blows one after the other, out of the game's own pictures of him: picture, how long, 1 = it hits, 2 = and knocks him down
     private static final int[][] ROWS = {
@@ -131,6 +134,7 @@ final class Goblin implements Bosses.Boss {
         if (stops >= 0) return stops < 90 ? 28 : 29;
         if (rams >= 0) return rams < READY ? rams < 160 ? 28 : 29 : 38 + rams / 70 % 4;
         if (swooping()) return 38 + dive / 70 % 4;
+        if (rear >= 0 && dive < 0) { int mood = Bosses.moods()[0]; if (mood != 4 && mood != 5) return 26; }
         return -1;
     }
     private int hover, seen, homeX, homeY, sideUp = 1, turnsIn, tangled, tiedX, tiedY, grace, waits = 6000;                            // in the air near him; in Spider-Man's web; a while without tricks
@@ -142,7 +146,7 @@ final class Goblin implements Bosses.Boss {
         early = 0;
         hover = seen = tangled = 0; holds = -1; grace = 2000;
         dive = -1; throwsLeft = 0; lastAttack = -1; chargeIn = 5000;
-        fights = stops = -1; fightIn = 2500; comes = 0; flown = leads = false; slash = 0; posed = turned = false;
+        fights = stops = rear = -1; fightIn = 2500; comes = 0; flown = leads = false; slash = 0; posed = turned = false;
         slips = rams = pulls = -1; slipIn = 2500; strafeIn = 900; row = 0; lastDoing = 0; webSeen = false;
         this.level = level;
         bats.clear();
@@ -179,6 +183,56 @@ final class Goblin implements Bosses.Boss {
 
     private static void put(int x) throws ReflectiveOperationException { ((short[]) Moves.in("k", short[].class).get(null))[0] = (short) x; }
     private static void put(int x, int y) throws ReflectiveOperationException { put(x); ((short[]) Moves.in("l", short[].class).get(null))[0] = (short) y; }
+
+    /**
+     * The fire comes out of the thrusters under the glider. So he leans back first and its nose comes up, until the underside
+     * points at Spider-Man: that is the warning. While it burns he holds on behind it, and it follows the fire.
+     */
+    private void rears(int ms, int mood) throws ReflectiveOperationException {
+        if (rear >= 0 && (mood == 4 || mood == 5 || holds >= 0 || fights >= 0 || rams >= 0 || stops >= 0 || dive >= 0)) { rear = -1; return; }      // hit, or another move of his: its own pictures
+        if (flame.on()) {
+            if (rear < 0) {
+                rear = 0;
+                rearDown = 0;
+                rearFrom = posed ? -1 : Art.frame(Moves.bossClock());
+                if (rearFrom < 0 || rearFrom > 79) rearFrom = mood == 2 ? 74 : 0;
+            }
+            rear += ms;
+            settles = SETTLES;
+            double c = Math.cos(flame.angle());
+            if (Math.abs(c) > .25) rearSide = c > 0 ? 1 : -1;
+            double down = Math.atan2(Math.sin(flame.angle()), rearSide * c);
+            rearDown += (Math.max(-.35, Math.min(.95, down)) - rearDown) * Math.min(1, ms / 90.0);
+            facing(rearSide);
+        } else if (rear >= 0 && (settles -= ms) <= 0) rear = -1;
+    }
+
+    /** How far the glider's nose dips for the fire (it stands a little raised by itself): its front and its top turn towards Spider-Man below. */
+    private double dips() { return Math.max(-.15, Math.min(.45, rearDown * .5)); }
+
+    /** Where the fire leaves the glider: its front tip, never its underside. */
+    private double[] nozzle(int x, int y) {
+        double up = Math.min(1, Math.max(0, rear) / (double) REARS), turn = rearSide * dips(), c = Math.cos(turn), s = Math.sin(turn), tx = rearSide * 14, ty = -9;      // the tip, from where it turns
+        double fx = x + tx * c - ty * s, fy = y + 8 + tx * s + ty * c, sx = x + rearSide * 16, sy = y + 2;
+        return new double[] {sx + (fx - sx) * up, sy + (fy - sy) * up};
+    }
+
+    /** Crouched forward over its raised nose, aiming along it. */
+    private void reared(Graphics g, int x, int y) {
+        int side = rearSide;
+        double q = flame.on() ? Math.min(1, rear / (double) REARS) : Math.max(0, settles / (double) SETTLES);
+        if (q < 1) {                                                                       // on the way there, and back: as he stood, the nose rising under him while he bends over it
+            double up = q * q * (3 - 2 * q);
+            boolean apart = rearFrom < 26 || rearFrom > 49;                                // the glider is not in his picture
+            if (apart) Sprite.about(g, Sprite.GOBLIN, 45, x, y, side, -side * .4 * up, 0, 3);
+            Sprite.about(g, Sprite.GOBLIN, rearFrom, x + side * 2 * up, y + 2 * up, side, side * (apart ? .2 : -.15) * up, 0, 3);
+            return;
+        }
+        boolean burns = flame.burns();
+        int own = burns ? 39 + rear / 80 % 3 : 26 + rear / 120 % 2;                          // in the fire the thruster behind him holds against it
+        int kick = burns ? rear / 60 % 2 : 0;
+        Sprite.about(g, Sprite.GOBLIN, own, x - side * kick, y, side, side * dips(), 0, 8);
+    }
 
     /** Between two of his places he stays in the air for a while, near Spider-Man: he has to be reached there, or webbed. */
     private void hovers(int ms, int mood, int px, int py, int x, int y) throws ReflectiveOperationException {
@@ -590,15 +644,16 @@ final class Goblin implements Bosses.Boss {
         int mood = Bosses.moods()[0], px = Game.num("bb", 0), py = Game.num("bc", 0), x = Bosses.x(), y = Bosses.y();
         strikes = Math.max(0, strikes - ms);
         early = Math.max(0, early - ms);
+        rears(ms, mood);
         carried(mood, x, y);
-        if (Bosses.beaten() || mood == 4) { bomb = -1; grabs = -1; aims = -1; slips = rams = pulls = holds = -1; tangled = 0; bats.clear(); flame.stop(); return; }
+        if (Bosses.beaten() || mood == 4) { rear = -1; bomb = -1; grabs = -1; aims = -1; slips = rams = pulls = holds = -1; tangled = 0; bats.clear(); flame.stop(); return; }
         bomb(ms);
         if (Ruin.on()) return;
         hovers(ms, mood, px, py, x, y);
         tricks(ms, mood, px, py, x, y, free);
         torn = Math.max(0, torn - ms);
         if (pulls >= 0 || holds >= 0) return;
-        if (fights < 0 && rams < 0 && stops < 0 && dive < 0) shows();
+        if (fights < 0 && rams < 0 && stops < 0 && dive < 0 && rear < 0) shows();
         x = Bosses.x();
         for (int i = 0; i < bats.size(); i++) fly(bats.get(i), ms);
         bats.removeIf(b -> b.gone);
@@ -626,14 +681,15 @@ final class Goblin implements Bosses.Boss {
         if (mood == 2 && level == 3 && tangled <= 0 && (hover > 0 || flame.on())) facing(way);
         if (flame.on() && flame.wild()) {
             if (mood == 4 || mood == 5) flame.stop();
-            else flame.step(ms, x + (Moves.looksRight(0) ? 22 : -22), y - 4, px, py, Moves.safe() || Symbiote.lies());
+            else { double[] at = nozzle(x, y); flame.step(ms, at[0], at[1], px, py, Moves.safe() || Symbiote.lies()); }
         } else if (flies && tangled <= 0 && stuck <= 0 && throwsLeft <= 0 && grace <= 0 && aims < 0 && comes <= 0 && fights < 0 && bats.isEmpty() && (strafeIn -= ms) < 0) {      // on the way, when it pleases him
             attacks(px, py, x, y);
         } else if (flame.on()) {
             if (!ready || slips >= 0 || rams >= 0) flame.stop();                            // hit, or he flies off: it goes out
             else {
                 Moves.waits(0, 300);
-                flame.step(ms, x + way * 25, y - 5, px, py, Moves.safe() || Symbiote.lies());
+                double[] at = nozzle(x, y);
+                flame.step(ms, at[0], at[1], px, py, Moves.safe() || Symbiote.lies());
             }
         } else if ((fireIn -= ms) < 0 && ready && aims < 0 && slips < 0 && rams < 0 && bats.isEmpty() && grabs < 0 && open <= 0 && free && !Symbiote.lies() && Flame.fits(x, y, px, py) && Moves.line(px, py, x, y)) {
             fireIn = 6500 + Bosses.random.nextInt(3000) - (Bosses.part(100) < 50 ? 2000 : 0);
@@ -681,7 +737,8 @@ final class Goblin implements Bosses.Boss {
         if (!Game.flag("L", false)) return;
         int picture = Art.frame(Moves.bossClock());
         Game.setNum("aK", x);
-        if (level != 10 || mood != 3) Game.setNum("aL", y - (picture == 50 ? 16 : picture == 51 ? 5 : 0));   // it leaps with him; hanging in the air it carries him up and down
+        if (rear >= 0) Game.setNum("aL", -400);                                              // it is in his own picture then: the game's glider is out of sight
+        else if (level != 10 || mood != 3) Game.setNum("aL", y - (picture == 50 ? 16 : picture == 51 ? 5 : 0));   // it leaps with him; hanging in the air it carries him up and down
     }
 
     /** Is the glider in the picture he shows, or drawn by the game? */
@@ -841,6 +898,7 @@ final class Goblin implements Bosses.Boss {
                 Art.hide(Moves.bossClock());
                 posed = true;
                 if (fights >= 0) { Game.drawThing(g, "m", CLOCK, x, y); Sprite.stands(g, Sprite.GOBLIN, own, x, y, side); return; }
+                if (rear >= 0 && rams < 0 && stops < 0 && dive < 0) { reared(g, x, y); return; }
                 boolean fast = rams >= READY || dive >= HOWLS;
                 double dx = dive >= 0 ? diveGoX : ramWay, dy = dive >= 0 ? diveGoY : 0, turn = dive >= 0 ? side * lean : fast ? ramWay * .12 : stops >= 0 ? -ramWay * .16 : -ramWay * .1, middle = y + Sprite.middle(g, Sprite.GOBLIN, own, side);
                 if (fast) for (int n = 3; n > 0; n--) Sprite.ghost(g, Sprite.GOBLIN, own, x - dx * n * 17, middle - dy * n * 17, side, turn);

@@ -30,8 +30,16 @@ public final class Options {
     public static volatile boolean moves = true;
     /** A little blood when the black suit's hard moves and fists hit (see Blood). */
     public static volatile boolean blood = true;
+    /** easy, normal or hard: how much a hit hurts him (see Difficulty). */
+    public static volatile String difficulty = "normal";
+    public static final String[] DIFFICULTIES = {"easy", "normal", "hard"};
     /** The new moves whose lesson has been shown ("slam hang wall"): each is taught once. (Above the reading of the file, or it is emptied again.) */
     private static String lessons = "";
+    /** The skills he has bought (their numbers, see Skills), and the furthest level he has reached. */
+    static String skills = "";
+    static int reached = 1;
+    /** The skills he has are shown small at the top of the picture while he plays. */
+    static boolean skillsShown = true;
     /** Button hints: auto (what you are playing with), original (the phone's symbols), keyboard, xbox, playstation. */
     public static volatile String hints = "auto";
     public static volatile boolean fullScreen = false;
@@ -54,8 +62,8 @@ public final class Options {
 
     public static final String[] WINDOWS = {"fit", "1280x720", "1600x900", "1920x1080", "2560x1440"};
     public static final String[] HINTS = {"auto", "keyboard", "xbox", "playstation", "original"};
-    public static final String[] PAD_ACTIONS = {"jump", "punch", "web", "finisher", "pause", "suit"};
-    private static final String[] PAD_USUAL = {"A", "X", "B", "Y", "START", "LB"};
+    public static final String[] PAD_ACTIONS = {"jump", "punch", "web", "finisher", "pause", "suit", "dodge", "special"};
+    private static final String[] PAD_USUAL = {"A", "X", "B", "Y", "START", "LB", "RB", "RT"};
 
     private static File file() { return Home.file("options.txt", "sm3.options"); }
 
@@ -101,7 +109,11 @@ public final class Options {
                     case "smooth": smooth = on; break;
                     case "new moves": moves = on; break;
                     case "blood": blood = on; break;
+                    case "difficulty": if (has(DIFFICULTIES, value)) difficulty = value; break;
                     case "lessons seen": lessons = value; break;
+                    case "skills": skills = value; break;
+                    case "skills on screen": skillsShown = on; break;
+                    case "level reached": try { reached = Integer.parseInt(value.trim()); } catch (NumberFormatException e) { reached = 1; } break;
                     case "actions": quick = !value.equals("original"); break;
                     case "pc keys": hints = on ? "auto" : "original"; break;          // the older name
                     case "button hints": if (has(HINTS, value)) hints = value; break;
@@ -151,6 +163,10 @@ public final class Options {
         lines.add(line("actions", quick ? "quick" : "original", "quick = jumps, webs and guns start a little sooner, original = as on the phone"));
         lines.add(line("new moves", onOff(moves), "on = the moves added on the PC (ground slam, wall web, ceiling takedown), off = only the game's own"));
         lines.add(line("blood", onOff(blood), "on = a little blood in the black suit, off = none"));
+        lines.add(line("difficulty", difficulty, "easy, normal or hard: how much a hit hurts, how strong the enemies are, how many attack at once"));
+        lines.add(line("skills", skills, "the skills bought in the pause menu (numbers); empty = none"));
+        lines.add(line("skills on screen", onOff(skillsShown), "on = the skills you have are shown small at the top of the picture"));
+        lines.add(line("level reached", String.valueOf(reached), "the furthest level reached: it gives the skill points"));
         lines.add(line("lessons seen", lessons, "new moves already explained in the game; empty = explain them again"));
         lines.add(line("graphics", enhanced ? "enhanced" : "original", "enhanced = the pictures in the textures folder, drawn in more detail"));
         lines.add(line("detail", detail == 0 ? "auto" : String.valueOf(detail), "enhanced graphics: auto, or 1 to 4 times the original detail"));

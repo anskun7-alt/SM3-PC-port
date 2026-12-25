@@ -41,12 +41,12 @@ final class Fury {
         if (!free || !Moves.black() || !Input.ownWeb() || !Venom.stands() || Venom.drawing()) return;
         x = Game.num("bb", 0);
         y = Game.num("bc", 0);
-        boolean full = rage >= FULL;
-        if (full && within(150) > 0) Prompts.offer("Rage", Game.flag("U", false) ? Prompts.RIGHT : Prompts.LEFT, Prompts.FINISH);
-        if (Spikes.ready() && targets().size() > 0) Prompts.offer(around().size() > 1 ? "Spikes all around" : "Spike burst", Prompts.UP, Prompts.FINISH);
-        if (!Buttons.finisher) return;
+        boolean full = rage >= FULL && Skills.has(Skills.RAGE), bursts = Skills.has(Skills.BURST);
+        if (full && within(150) > 0) Prompts.offer("Rage", Game.flag("U", false) ? Prompts.RIGHT : Prompts.LEFT, Prompts.SPECIAL);
+        if (bursts && Spikes.ready() && targets().size() > 0) Prompts.offer(around().size() > 1 ? "Spikes all around" : "Spike burst", Prompts.SPECIAL);
+        if (!Buttons.special || Combos.wants()) return;
         if (full && Moves.way() != 0) begin(RAGE);
-        else if (Spikes.ready() && Input.upHeld() && !targets().isEmpty()) {
+        else if (bursts && Spikes.ready() && Moves.way() == 0 && !targets().isEmpty()) {
             List<Integer> close = around();
             begin(BURST);
             Spikes.used();
@@ -180,7 +180,7 @@ final class Fury {
 
     // ---- the spikes out of his body --------------------------------------------------------------------
 
-    private static final int OUT = 110, PULLED = 420, STAB = 80, HOLD = 1050, FREE = 1230, FAR = 290;
+    private static final int OUT = 110, PULLED = 420, STAB = 60, HOLD = 800, FREE = 960, FAR = 290;
     private static final List<int[]> caught = new ArrayList<>();                            // number, where from (two), where to
     private static final List<Goo> spikes = new ArrayList<>();
 
@@ -188,13 +188,13 @@ final class Fury {
     private static void grow() {
         java.util.Random r = new java.util.Random();
         spikes.clear();
-        for (double a = -32 + r.nextInt(14); a < 214; a += 11 + r.nextInt(19)) {
-            double rad = Math.toRadians(a), from = 4 + r.nextInt(6);
-            boolean curls = r.nextInt(4) == 0;
+        int n = 0;
+        for (double a = -20; a <= 200; a += 13.75, n++) {                                   // an even fan of straight thorns, long and short in turn, all at once
+            double rad = Math.toRadians(a), from = 6;
             double px = x + Math.cos(rad) * from, py = y - 32 - Math.sin(rad) * from;
-            Goo s = curls ? Venom.tendril(px, py, a, 50 + r.nextInt(38), 5 + r.nextInt(3)) : new Goo(px, py, a, 34 + r.nextInt(38), 6 + r.nextInt(5));
-            if (!curls) s.bend = r.nextInt(50) - 25;
-            s.wait = r.nextInt(curls ? 160 : 70);
+            Goo s = new Goo(px, py, a, (n % 2 == 0 ? 46 : 32) + r.nextInt(5), n % 2 == 0 ? 7 : 5);
+            s.bend = 0;
+            s.wait = n % 2 == 0 ? 0 : 40;
             spikes.add(s);
         }
     }
@@ -229,7 +229,7 @@ final class Fury {
         boolean here = Game.num("aX", 0) == Venom.HELD;
         if (here) {
             Moves.noWeb();
-            if (time < PULLED) { if (thorns) Moves.pose(40, 0); else Moves.pose(time < OUT ? 18 : 59, 0); } else Moves.pose(78, (time - PULLED) / 110 % 4);
+            if (time < PULLED) { if (thorns) Moves.pose(40, 0); else Moves.pose(time < OUT ? 18 : 59, 0); } else Moves.pose(78, Math.min(3, (time - PULLED) / 90));
             Moves.place(x, y);
         }
         if (was < OUT && time >= OUT) for (int[] c : caught) if (Moves.alive(c[0])) Game.run("e", c[0], 17);
@@ -284,8 +284,12 @@ final class Fury {
             for (int[] c : new ArrayList<>(caught)) {
                 try {
                     int way = c[1] >= x ? 1 : -1, sx = hx + way * 14, tx = Moves.placeX(c[0]) - left - way * 6, ty = Moves.placeY(c[0]) - top - 30, part = Math.min(OUT, time);
-                    Webs.shot(g, sx, hy, tx, ty, part / (double) OUT);
-                    if (time > OUT) Webs.wraps(g, tx + way * 6, ty + 30, (time - OUT) / 160.0, false, 0);
+                    double reach = part / (double) OUT;                                       // the suit's own arm reaches for him: black, not a white web
+                    int ex = (int) (sx + (tx - sx) * reach), ey = (int) (hy + (ty - hy) * reach);
+                    for (int k = -1; k <= 1; k++) { g.setColor(k == 0 ? Goo.RIM : Goo.DARK); g.drawLine(sx, hy + k, ex, ey + k); g.drawLine(sx, hy + k * 2, ex, ey + k); }
+                    g.setColor(Goo.DARK);
+                    g.fillRect(ex - 3, ey - 3, 7, 7);
+                    if (time > OUT) for (int k = 0; k < 4; k++) { g.setColor(k % 2 == 0 ? Goo.DARK : Goo.RIM); g.fillRect(tx - 8, ty - 6 + k * 9, 16 + k % 2 * 2, 3); }      // wound around his chest
                 } catch (ReflectiveOperationException e) { return; }
             }
             return;

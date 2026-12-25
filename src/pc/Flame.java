@@ -31,6 +31,10 @@ final class Flame {
     }
 
     boolean on() { return age >= 0; }
+    /** The fire itself is out, not only the pilot flame. */
+    boolean burns() { return age >= GLOWS; }
+    /** Where it points (0 = to the right, a quarter turn = straight down). */
+    double angle() { return angle; }
     boolean warns() { return age >= 0 && age < GLOWS + OUT; }
     void stop() { age = -1; }
 

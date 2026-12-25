@@ -44,6 +44,6 @@ final class Fair {
     /** The suit feeds on him: so much of 1024, but it never kills him. */
     static void cost(int health) {
         int now = Game.num("aY", 0);
-        if (now > 160) Game.setNum("aY", Math.max(160, now - health));
+        if (now > 160) { Difficulty.own(now - Math.max(160, now - health)); Game.setNum("aY", Math.max(160, now - health)); }
     }
 }

@@ -142,7 +142,7 @@ final class Final {
                 if (Buttons.finisher) {
                     Buttons.used();
                     struck = 260;
-                    ring += .075;
+                    ring += .075 * Difficulty.qte();
                     Rods.strike(Math.abs(px - middle) > 73 == px < middle ? 1 : -1);
                     Game.run("g", 12);
                     Game.run("x", 170);

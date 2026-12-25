@@ -37,14 +37,14 @@ final class Venom {
     static void step(int ms, boolean free) throws ReflectiveOperationException {
         if (air >= 0) { down(ms); return; }
         if (time >= 0) { go(ms); return; }
-        if (!free || !Spikes.ready() || !Moves.black() || !Input.ownWeb()) return;
+        if (!free || !Spikes.ready() || !Moves.black() || !Input.ownWeb() || !Skills.has(Skills.SPIKES)) return;
         if (!Moves.air(Game.num("aX", 0)) || Game.flag("R", false) || Game.flag("al", false)) return;
         x = Game.num("bb", 0);
         fromY = Game.num("bc", 0);
         y = Moves.floorBelow(x, fromY);
         if (y < 0 || y - fromY < LOW) return;
-        if (near()) Prompts.offer("Venom spikes", Prompts.WEB, Prompts.FINISH);
-        if (!Buttons.both()) return;
+        if (near()) Prompts.offer("Venom spikes", Prompts.SPECIAL);
+        if (!Buttons.special || Combos.wants()) return;
         Buttons.used();
         Spikes.used();
         Fair.cost(50);

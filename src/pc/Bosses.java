@@ -64,6 +64,19 @@ final class Bosses {
         was = Game.num("aX", 0);
     }
 
+    private static long rang;
+
+    /**
+     * Metal hits the street there (a thrown bin, a mail box, a manhole cover): the second way to hurt Venom's ears besides
+     * the rods. Only near him, and not again for a while, so the rods stay the main way.
+     */
+    static void ring(int at) throws ReflectiveOperationException {
+        long t = System.currentTimeMillis();
+        if (now != VENOM || !Moves.boss() || t - rang < 9000 || Math.abs(x() - at) > 150) return;
+        rang = t;
+        ((Symbiote) VENOM).sound(at, 150);
+    }
+
     static int x() throws ReflectiveOperationException { return Moves.placeX(0); }
     static int y() throws ReflectiveOperationException { return Moves.placeY(0); }
     static byte[] moods() throws ReflectiveOperationException { return (byte[]) Moves.in("h", byte[].class).get(null); }

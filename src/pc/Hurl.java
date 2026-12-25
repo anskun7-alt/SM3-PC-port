@@ -17,6 +17,7 @@ final class Hurl {
     private static final int WEB = 120, PULL = 380, SWING = 700, FAST = 470, SIZE = 120;           // first he pulls it to him, then it goes over his head
     private static final String SETS = "IKJLOMNPQ";                                            // the game's pictures of each kind
     private static final int[] HALF = {17, 33, 31, 38, 22, 25, 24, 20, 24, 4}, HARD = {60, 70, 50, 100, 60, 100, 70, 45, 60, 70};
+    private static final int CRATE = 4;                                                        // wood: the only thing that does not ring
     private static final int LID = 9, LID_FAST = 560, BOUNCES = 3, APART = 430;                // the cover of a manhole: it flies flat and on from one man to the next
     private static int thing = -1, kind, look, time, side, startX, startY, floor;
     private static double x, y, turn, up;
@@ -197,7 +198,7 @@ final class Hurl {
                 strike();
                 return;
             }
-            if (Moves.solid((int) x + side * 14, (int) y)) { breaks(); return; }
+            if (Moves.solid((int) x + side * 14, (int) y) || Moves.outside(x + side * 14)) { breaks(); return; }   // a wall, or the edge of the level
         }
         y += up * ms / 1000;
         int ground = Bodies.floor((int) x, (int) y - 10);
@@ -226,6 +227,7 @@ final class Hurl {
     /** It goes to pieces on the floor below, the way the game breaks it. */
     private static void breaks() throws ReflectiveOperationException {
         if (kind == LID) { falls(); return; }
+        x = inLevel(x);
         int i = thing, ground = Bodies.floor((int) x, (int) y - 10);
         boolean held = !flies && Game.num("aX", 0) == Venom.HELD;
         if (!drops && ground > 0 && ground - HALF[kind] - y > 26) {                             // nothing stays in the air: it comes down first
@@ -245,7 +247,11 @@ final class Hurl {
         Game.run("n", i, 4);
         Moves.dust((int) x, shorts("N")[i]);
         if (held) Game.run("l", 0);
+        if (kind != CRATE) Bosses.ring((int) x);                                               // metal on the street rings: Venom hates it
     }
+
+    /** Well inside the level: what lies at its very edge cannot be reached or seen. */
+    private static double inLevel(double at) throws ReflectiveOperationException { return Math.max(24, Math.min(Moves.right() - 24, at)); }
 
     static void draw(Graphics g, int left, int top) {
         if (thing < 0) return;
@@ -328,6 +334,7 @@ final class Hurl {
         turn += ms * .02;
         for (int left = Math.max(1, LID_FAST * ms / 1000); left > 0; left -= 8) {
             x += side * Math.min(8, left);
+            if (Moves.outside(x + side * 10)) { falls(); return; }                                    // the edge of the level stops it
             smash((int) x, floor, side);
             for (int i = 0; i < Moves.people(); i++) {
                 boolean boss = i == 0 && Moves.boss();
@@ -348,7 +355,7 @@ final class Hurl {
                 startX = (int) x;
                 break;
             }
-            if (Moves.solid((int) x + side * 14, (int) y)) { breaks(); return; }
+            if (Moves.solid((int) x + side * 14, (int) y) || Moves.outside(x + side * 14)) { breaks(); return; }   // a wall, or the edge of the level
         }
         if (Math.abs(x - startX) > FAR || time > 2500) breaks();
     }
@@ -369,12 +376,14 @@ final class Hurl {
     /** It comes down and bursts in two. */
     private static void falls() throws ReflectiveOperationException {
         boolean held = !flies && Game.num("aX", 0) == Venom.HELD;
+        x = inLevel(x);
         int ground = Bodies.floor((int) x, (int) y - 10);
         thing = -1;
         flies = false;
         lids.add(new int[] {(int) x, ground > 0 ? ground : floor, 1});
         Moves.dust((int) x, ground > 0 ? ground : floor);
         Game.run("g", 9);
+        Bosses.ring((int) x);
         if (held) Game.run("l", 0);
     }
 

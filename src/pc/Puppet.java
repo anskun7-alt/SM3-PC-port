@@ -65,6 +65,15 @@ final class Puppet {
         if (arm) arm(shoulder, v[HAND_X], v[HAND_Y], v[ELBOW], hand);
     }
 
+    /** The near shoulder in that pose, in the numbers of the pose (he looks right). */
+    static double[] shoulder(double[] v) {
+        double[] hips = {v[HIPS_X], v[HIPS_Y]}, chest = go(go(go(go(hips, v[BELLY], 3.5), v[WAIST], 3.5), v[WAIST], 3.5), v[CHEST], 6);
+        return go(go(chest, v[CHEST], 1.5), v[CHEST] + 90, v[SHOULDERS]);
+    }
+
+    /** Where the near hand really is in that pose (an arm is only so long), in the numbers of the pose. */
+    static double[] hand(double[] v) { return end(shoulder(v), v[HAND_X], v[HAND_Y], ARM + FOREARM + 2); }
+
     private static double[] go(double[] from, double turn, double far) {
         double t = Math.toRadians(turn);
         return new double[] {from[0] + Math.sin(t) * far, from[1] - Math.cos(t) * far};

@@ -216,6 +216,7 @@ public final class Troopers {
         if (inside) return x;
         Hurl.under(g);                                                                      // what lies in the street is drawn before everyone
         Integer his = dyed.get(clock);
+        if (his == null) { int role = Roles.look(clock); if (role != 0) his = role; }
         now = his != null;
         blank = false;
         if (!now) return clock == 5 ? x + Edge.shift() : x;
@@ -291,6 +292,18 @@ public final class Troopers {
         if (out != null) return out;
         int w = own.getWidth(), h = own.getHeight();
         if (blank) { copies.put(key, out = new BufferedImage(w * scale, h * scale, BufferedImage.TYPE_INT_ARGB)); return out; }
+        if (look >= 6) {                                                                    // the bat man in green, the knife man in dark red: everything but his skin
+            int dark = look == 6 ? 0x0C1E12 : 0x26080C, bright = look == 6 ? 0x5CC878 : 0xE0484C;
+            out = new BufferedImage(w * scale, h * scale, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < h * scale; y++) for (int x = 0; x < w * scale; x++) {
+                int c = in.getRGB(x, y), r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
+                if (c >>> 24 == 0) continue;
+                boolean skin = r > 120 && r > b + 35 && r > g + 12;
+                out.setRGB(x, y, skin ? c : between((r * 3 + g * 5 + b * 2) / 2550.0 * 1.5, dark, bright) | 0xFF000000);
+            }
+            copies.put(key, out);
+            return out;
+        }
         int[] colours = COLOURS[look >= BARE ? 0 : look];
         boolean plain = look == BARE, rocketMan = look == 0 || look == BARE_ROCKETMAN;
         byte[] what = new byte[w * h];

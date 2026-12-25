@@ -15,11 +15,13 @@ import javax.microedition.lcdui.Graphics;
  */
 final class Sandman implements Bosses.Boss {
     private static final int PIPE = 0, PUMP = 1, BOTTLE = 2, WHOLE = 0, RUNS = 1, EMPTY = 2;
-    private static final int REACH = 250, RUN = 5200, REFILL = 15000;
+    private static final int REACH = 250;
+    private int run = 5200, refill = 15000;                                                // so long the water runs, and until there is some again
 
     private static final class Water { int kind, x, y, state, time, floor; double fx, fy; Water(int kind, int x, int y) { this.kind = kind; this.x = x; this.y = y; } }
     private static final class Grain { double x, y, vx, vy; int age, life, size, colour; boolean water; }
     private static final class Shot { double x, y, vx, vy; int age; }
+    private static final class Puff { double x, y, vx, vy, r; int age, life; }
     private static final class Twin { int clock, time, act, way; double x; int y; boolean hit; }
 
     private static final int[] SAND = {0x5E4C2E, 0x8E7848, 0xB8A068, 0xD8C48A, 0xEEE0B0};
@@ -27,6 +29,7 @@ final class Sandman implements Bosses.Boss {
     private final List<Grain> grains = new CopyOnWriteArrayList<>();
     private final List<Shot> shots = new CopyOnWriteArrayList<>();
     private final List<Twin> twins = new CopyOnWriteArrayList<>();
+    private final List<Puff> puffs = new CopyOnWriteArrayList<>();
     private final Map<Integer, BufferedImage> tinted = new HashMap<>();
     private int level, wet, dry, swampIn, shotsIn, twinsIn, aim = -1, fired, told;
     private boolean angry;
@@ -41,8 +44,11 @@ final class Sandman implements Bosses.Boss {
 
     @Override public void begin(int level) throws ReflectiveOperationException {
         this.level = level;
-        waters.clear(); grains.clear(); shots.clear(); twins.clear(); tinted.clear();
-        wet = 0; dry = level == 13 ? 5600 : 7000; swampIn = 9000; shotsIn = 4000; twinsIn = 6000; aim = -1; told = 0;
+        waters.clear(); grains.clear(); shots.clear(); twins.clear(); tinted.clear(); puffs.clear();
+        flung = null; pull = null;
+        wet = 0; dry = (int) ((level == 13 ? 5600 : 7000) * Difficulty.by(1.7, 1, .85)); aim = -1; told = 0;
+        swampIn = (int) (9000 * Difficulty.by(2, 1, .9)); shotsIn = (int) (4000 * Difficulty.by(1.6, 1, .9)); twinsIn = (int) (6000 * Difficulty.by(1.7, 1, .9));
+        run = (int) (5200 * Difficulty.by(1.4, 1, 1)); refill = (int) (15000 * Difficulty.by(.55, 1, 1));
         angry = false; swamp = NONE; trapped = -1;
         Train.begin();
         if (level == 12) {
@@ -51,13 +57,16 @@ final class Sandman implements Bosses.Boss {
         } else for (int[] w : new int[][] {{PUMP, 250, 352}, {PUMP, 484, 352}, {PUMP, 712, 352}}) waters.add(new Water(w[0], w[1], w[2]));
     }
 
-    @Override public boolean busy() { return swamp == HOLDS || swamp == FREE || trapped >= 0 || Train.busy(); }
+    @Override public boolean busy() { return swamp == HOLDS || swamp == FREE || trapped >= 0 || Train.busy() || flung != null && !flungFlies; }
+
+    /** How many lumps of sand in a row. */
+    private int volley() { return (angry ? 5 : 3) - (Difficulty.level() == 0 ? angry ? 2 : 1 : 0); }
     @Override public boolean warns() { return swamp == OPENS || aim >= 0 && fired == 0; }
     @Override public int[] slams() { return new int[] {35, 43}; }
 
     @Override public double hit(int lost, int state) throws ReflectiveOperationException {
         int x = Bosses.x(), y = Bosses.y();
-        if (wet > 0) { burst(x, y - 34, 16, true); return 1.5; }
+        if (wet > 0) { burst(x, y - 34, 16, true); return Difficulty.by(2.1, 1.5, 1.35); }
         burst(x, y - 34, 26, false);
         if (state == 15 && trapped < 0 && swamp != HOLDS) {                                 // the kick goes in and does not come out
             trapped = 0;
@@ -74,6 +83,8 @@ final class Sandman implements Bosses.Boss {
     @Override public void step(int ms, boolean free) throws ReflectiveOperationException {
         flies(ms);
         if (Train.busy()) { Train.step(ms); if (!Train.busy()) after(); return; }
+        bottle(ms);
+        if (swamp != HOLDS && trapped < 0) Spin.take();                                      // what the stick did before does not count
         water(ms);
         if (trapped >= 0) { inside(ms); return; }
         if (swamp != NONE) { sinks(ms); if (busy()) return; }
@@ -99,15 +110,15 @@ final class Sandman implements Bosses.Boss {
             swampTime = 0;
             sandX = px;
             sandY = py;
-            swampIn = (angry ? 8500 : 12000) + Bosses.random.nextInt(3000);
+            swampIn = (int) (((angry ? 8500 : 12000) + Bosses.random.nextInt(3000)) * Difficulty.by(1.8, 1, .9));
             Bosses.say("SINK!");
             Game.run("g", 10);
         } else if ((shotsIn -= ms) < 0 && mood == 1 && Math.abs(px - Bosses.x()) < 340 && Moves.line(Bosses.x(), Bosses.y(), px, py)) {
             aim = 0;
             fired = 0;
-            shotsIn = (angry ? 3200 : 5200) + Bosses.random.nextInt(2000);
+            shotsIn = (int) (((angry ? 3200 : 5200) + Bosses.random.nextInt(2000)) * Difficulty.by(1.6, 1, .9));
         } else if (Bosses.part(100) < 70 && (twinsIn -= ms) < 0 && twins.isEmpty() && Venom.stands()) {
-            twinsIn = angry ? 13000 : 19000;
+            twinsIn = (int) ((angry ? 13000 : 19000) * Difficulty.by(1.7, 1, .9));
             for (int way = -1; way <= 1; way += 2) {
                 int x = px + way * 150;
                 if (!Moves.open(px, x, py) || !Moves.ground(x, py)) continue;
@@ -118,6 +129,7 @@ final class Sandman implements Bosses.Boss {
                 t.way = -way;
                 Game.startClock(t.clock, 10240, 0);
                 twins.add(t);
+                if (Difficulty.level() == 0) break;                                           // on easy only one of them
             }
             if (!twins.isEmpty()) Bosses.say("WHICH ONE IS ME?");
         }
@@ -148,9 +160,117 @@ final class Sandman implements Bosses.Boss {
         Prompts.offer(w.kind == BOTTLE ? "Throw the extinguisher" : (w.kind == PUMP ? "Break the pump" : "Tear the pipe open") + (Math.abs(Bosses.x() - w.x) < 34 && Bosses.y() > w.y - 30 && Bosses.y() < w.y + 200 ? ": he stands there!" : ""), Prompts.UP, Moves.webButton());
         if (!Buttons.web || !Input.upHeld()) return;
         Buttons.used();
+        if (w.kind == BOTTLE) { takes(w, px); return; }
         pull = w;
         pulled = 0;
         Fury.face(w.x >= px ? 1 : -1);
+    }
+
+    // ---- the extinguisher: off the wall on his web, back over his shoulder, and thrown at him --------------------
+
+    private static final int B_WEB = 120, B_PULL = 280, B_SWING = 330;
+    private Water flung;
+    private int flungTime, flungSide;
+    private double flungTurn, flungVx, flungVy;
+    private boolean flungFlies;
+
+    private void takes(Water w, int px) throws ReflectiveOperationException {
+        flung = w;
+        flungTime = 0;
+        flungFlies = false;
+        flungTurn = 0;
+        flungSide = Bosses.x() >= px ? 1 : -1;
+        w.state = RUNS;
+        w.time = 0;
+        w.fx = w.x;
+        w.fy = w.y;
+        Fury.face(w.x >= px ? 1 : -1);
+        Moves.noWeb();
+        Game.run("l", Venom.HELD);
+        Game.setNum("bk", 0);
+        Game.run("g", 7);
+    }
+
+    private void bottle(int ms) throws ReflectiveOperationException {
+        for (Puff p : puffs) {
+            p.age += ms;
+            p.x += p.vx * ms / 1000;
+            p.y += p.vy * ms / 1000;
+            p.vx *= Math.max(0, 1 - ms * .004);
+            p.vy = p.vy * Math.max(0, 1 - ms * .004) - ms * .02;
+            if (p.age > p.life) puffs.remove(p);
+        }
+        Water w = flung;
+        if (w == null) return;
+        flungTime += ms;
+        int px = Game.num("bb", 0), py = Game.num("bc", 0), bx = Bosses.x(), by = Bosses.y() - 34, side = flungSide;
+        if (!flungFlies) {
+            if (Game.ask("h", false) || Game.num("aX", 0) != Venom.HELD) { spills(w, false); return; }    // he was hit: it falls, and is spent
+            Body.hold();
+            Moves.place(px, py);
+            if (flungTime < B_WEB) return;
+            double backX = px - side * 26, backY = py - 64;                                  // behind his shoulder
+            if (flungTime < B_WEB + B_PULL) {
+                double p = (flungTime - B_WEB) / (double) B_PULL, soft = p * p * (3 - 2 * p);
+                w.fx = w.x + (backX - w.x) * soft;
+                w.fy = w.y + (backY - w.y) * soft - 22 * Math.sin(p * Math.PI);
+                flungTurn = -side * soft * 2.2;
+                return;
+            }
+            double p = Math.min(1, (flungTime - B_WEB - B_PULL) / (double) B_SWING), soft = p * p, a = 2.32 - 2.15 * soft, far = 38 + 22 * soft;      // over his head and forward
+            w.fx = px + side * Math.cos(a) * far;
+            w.fy = py - 36 - Math.sin(a) * far;
+            flungTurn = side * (-2.2 + 3.6 * soft);
+            if (p < 1) return;
+            flungFlies = true;
+            flungTime = 0;
+            double t = Math.max(.26, Math.hypot(bx - w.fx, by - w.fy) / 560);
+            flungVx = (bx - w.fx) / t;
+            flungVy = (by - w.fy) / t - 260 * t;
+            Game.run("g", 7);
+            Body.follow(bx >= px ? 1 : -1);
+            return;
+        }
+        flungVy += ms * .52;
+        w.fx += flungVx * ms / 1000;
+        w.fy += flungVy * ms / 1000;
+        flungTurn += (flungVx >= 0 ? 1 : -1) * ms * .016;
+        if (Bosses.random.nextInt(26) < ms) puff(w.fx, w.fy, -flungVx * .1, -flungVy * .1, 3, 240);      // it leaks already
+        boolean hits = Math.abs(w.fx - bx) < 24 && Math.abs(w.fy - by) < 42;
+        if (hits || flungTime > 2600 || Moves.solid((int) w.fx, (int) w.fy)) spills(w, true);
+    }
+
+    /** It bursts: a white cloud, and water all around. */
+    private void spills(Water w, boolean thrown) throws ReflectiveOperationException {
+        int bx = Bosses.x(), by = Bosses.y() - 34;
+        if (!flungFlies && Game.num("aX", 0) == Venom.HELD) Game.run("l", 0);
+        flung = null;
+        flungFlies = false;
+        w.state = EMPTY;
+        w.time = 0;
+        burst(w.fx, w.fy, thrown ? 46 : 14, true);
+        for (int i = 0; i < (thrown ? 16 : 6); i++) {
+            double a = Bosses.random.nextDouble() * Math.PI * 2, f = 20 + Bosses.random.nextInt(thrown ? 110 : 50);
+            puff(w.fx, w.fy, Math.cos(a) * f, Math.sin(a) * f * .7 - 20, 5 + Bosses.random.nextInt(7), 420 + Bosses.random.nextInt(420));
+        }
+        Game.run("g", 12);
+        Game.run("x", thrown ? 220 : 90);
+        if (thrown && Math.hypot(w.fx - bx, w.fy - by) < Difficulty.by(96, 70, 70)) soaks((int) (dry * Difficulty.by(1, .75, .7)));
+    }
+
+    private void puff(double x, double y, double vx, double vy, double r, int life) {
+        if (puffs.size() > 90) return;
+        Puff p = new Puff();
+        p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.r = r; p.life = life;
+        puffs.add(p);
+    }
+
+    private static void blob(Graphics g, int colour, double x, double y, double r) {
+        g.setColor(colour);
+        for (int row = (int) -r; row <= r; row++) {
+            int w = (int) Math.round(Math.sqrt(Math.max(0, (r + .4) * (r + .4) - row * row)) - .3);
+            if (w > 0) g.fillRect((int) x - w, (int) y + row, 2 * w, 1);
+        }
     }
 
     private Water pull;
@@ -171,28 +291,18 @@ final class Sandman implements Bosses.Boss {
         for (Water w : waters) {
             if (w.state == WHOLE) continue;
             w.time += ms;
-            if (w.state == EMPTY) { if (w.time > REFILL) { w.state = WHOLE; w.time = 0; } continue; }
-            if (w.kind == BOTTLE) {                                                        // it flies at him and bursts
-                double p = Math.min(1, w.time / 420.0);
-                w.fx = w.x + (bx - w.x) * p;
-                w.fy = w.y + (by - w.y) * p - 50 * Math.sin(p * Math.PI);
-                if (Moves.solid((int) w.fx, (int) w.fy)) p = 1;
-                if (p < 1) continue;
-                w.state = EMPTY;
-                w.time = 0;
-                burst(w.fx, w.fy, 60, true);
-                Game.run("g", 12);
-                Game.run("x", 220);
-                if (Math.hypot(w.fx - bx, w.fy - by) < 70) soaks(dry * 3 / 4);
+            if (w.state == EMPTY) { if (w.time > refill) { w.state = WHOLE; w.time = 0; } continue; }
+            if (w.kind == BOTTLE) {                                                        // thrown: see bottle(). Opened where it hangs (out of the sand): it is spent there
+                if (w != flung) { flungFlies = true; spills(w, false); }
                 continue;
             }
-            if (w.time > RUN) { w.state = EMPTY; w.time = 0; continue; }
+            if (w.time > run) { w.state = EMPTY; w.time = 0; continue; }
             // water only falls: out of a pipe straight down to the floor, out of a pump up a little and down around it. Who stands in it gets wet
             boolean pump = w.kind == PUMP;
             int ground = Bodies.floor(w.x, w.y + (pump ? -20 : 8));
             if (ground < 0) ground = w.y + (pump ? 0 : 200);
             w.floor = ground;
-            for (int n = 0; n < Math.max(2, ms / 5); n++)
+            for (int n = 0; n < (pump ? Math.max(2, ms / 5) : Math.max(1, ms / 14)); n++)      // (the pipe's stream itself is drawn whole: only its spray is drops)
                 if (pump) grain(w.x, w.y - 24, (Bosses.random.nextDouble() - .5) * 150, -250 - Bosses.random.nextInt(70), true, 899);
                 else grain(w.x + Bosses.random.nextInt(13) - 6, w.y + 6, (Bosses.random.nextDouble() - .5) * 22, 60 + Bosses.random.nextInt(50), true, 899);
             boolean down = pump || w.time > Math.sqrt(Math.max(1, ground - w.y) / 260.0) * 1000;
@@ -269,7 +379,7 @@ final class Sandman implements Bosses.Boss {
         aim += ms;
         Bosses.still(aim < 520 ? 33 : 48);
         int x = Bosses.x() + (px >= Bosses.x() ? 26 : -26), y = Bosses.y() - 40;
-        while (fired < (angry ? 5 : 3) && aim > 520 + fired * 170) {
+        while (fired < volley() && aim > 520 + fired * 170) {
             Shot s = new Shot();
             double t = Math.max(.3, Math.hypot(px - x, py - y) / 290);
             s.x = x;
@@ -280,7 +390,7 @@ final class Sandman implements Bosses.Boss {
             fired++;
             Game.run("g", 7);
         }
-        if (aim > 520 + 170 * (angry ? 5 : 3) + 150) { aim = -1; Moves.waits(0, 900); }
+        if (aim > 520 + 170 * volley() + 150) { aim = -1; Moves.waits(0, (int) (900 * Difficulty.by(1.7, 1, 1))); }
     }
 
     // ---- men of sand --------------------------------------------------------------------------------------------
@@ -379,20 +489,27 @@ final class Sandman implements Bosses.Boss {
         }
         Moves.place(sandX, sandY);
         if (Bosses.moods()[0] == 1 || Bosses.moods()[0] == 3) Bosses.still(30 + swampTime / 300 % 2);      // he watches it
-        deep += ms * (angry ? .000165 : .000135) * (wet > 0 ? .5 : 1);
+        deep += ms * (angry ? .000165 : .000135) * (wet > 0 ? .5 : 1) * Difficulty.by(.55, 1, 1.1);
         int way = Moves.way();
-        if (way != 0 && way != lastWay) {                                                  // left, right, left, right
+        if (Input.padInUse()) {                                                            // on a controller: the right stick round and round, whole circles
+            for (int n = Spin.take(); n > 0; n--) {
+                lastWay = lastWay == 1 ? -1 : 1;
+                deep -= Difficulty.by(.042, .026, .023);                                    // a quarter turn each
+                for (int i = 0; i < 2; i++) grain(sandX + lastWay * 14, sandY - 4, lastWay * (30 + Bosses.random.nextInt(60)), -110, false, 360);
+            }
+            if (deep < .3) deep = .3;
+        } else if (way != 0 && way != lastWay) {                                           // on the keyboard: left, right, left, right
             lastWay = way;
-            deep -= .048;
+            deep -= Difficulty.by(.085, .048, .044);
             if (deep < .3) deep = .3;                                                      // struggling alone does not get him out
             for (int i = 0; i < 3; i++) grain(sandX + way * 14, sandY - 4, way * (30 + Bosses.random.nextInt(60)), -110, false, 360);
         }
-        if ((hurtIn -= ms) < 0) { hurtIn = 520; Game.setNum("aY", Math.max(1, Game.num("aY", 1) - 9)); }
+        if ((hurtIn -= ms) < 0) { hurtIn = 520; Game.setNum("aY", Math.max(1, Game.num("aY", 1) - (int) Difficulty.by(4, 9, 10))); }
         Water w = near(sandX, sandY, 270);
         boolean loose = deep < .4;
         if (w != null) Prompts.offer("Wash the sand off", Prompts.DOWN, Moves.webButton());
         if (loose) Prompts.offer("Pull yourself out", Prompts.UP, Moves.webButton());
-        else Prompts.offer("Struggle", Prompts.LEFT, Prompts.RIGHT);
+        else if (!Input.padInUse()) Prompts.offer("Struggle", Prompts.LEFT, Prompts.RIGHT);
         if (Buttons.web && w != null && Moves.downHeld()) {
             Buttons.used();
             opens(w);
@@ -424,10 +541,13 @@ final class Sandman implements Bosses.Boss {
         int x = Bosses.x(), y = Bosses.y(), side = Game.num("bb", 0) >= x ? 1 : -1;
         Moves.place(x + side * 20, y - 10);
         Bosses.still(trapped < 1500 ? 24 : trapped < 1900 ? 35 : 43);
-        Prompts.offer("Struggle", Prompts.LEFT, Prompts.RIGHT);
         int way = Moves.way();
-        if (way != 0 && way != lastWay) { lastWay = way; presses++; burst(x + side * 14, y - 30, 4, false); }
-        if (presses >= (angry ? 10 : 8) || wet > 0) {
+        if (Input.padInUse()) for (int n = Spin.take(); n > 0; n--) { presses++; burst(x + side * 14, y - 30, 4, false); }      // a quarter turn of the right stick each
+        else {
+            Prompts.offer("Struggle", Prompts.LEFT, Prompts.RIGHT);
+            if (way != 0 && way != lastWay) { lastWay = way; presses++; burst(x + side * 14, y - 30, 4, false); }
+        }
+        if (presses >= (angry ? 10 : 8) - (Difficulty.level() == 0 ? 4 : 0) || wet > 0) {
             trapped = -1;
             burst(x + side * 14, y - 30, 26, false);
             Game.run("l", 19);
@@ -435,7 +555,7 @@ final class Sandman implements Bosses.Boss {
             Moves.place(x + side * 34, y - 30);
             return;
         }
-        if (trapped < 2000) return;
+        if (trapped < Difficulty.by(3400, 2000, 1800)) return;
         trapped = -1;
         Game.run("x", 320);
         Game.run("g", 9);
@@ -484,6 +604,79 @@ final class Sandman implements Bosses.Boss {
 
     private static void box(Graphics g, int colour, int x, int y, int wide, int high) { g.setColor(colour); g.fillRect(x, y, wide, high); }
 
+    private BufferedImage bottle;
+    private int bottleDetail;
+
+    /** Running water as one thing: a stream out of the pipe down to the floor with foam where it lands, a fountain out of the pump. */
+    private void stream(Graphics g, Water w, int left, int top) {
+        int x = w.x - left, t = w.time, ends = Math.max(0, t - (run - 450));
+        if (x < -80 || x > g.getClipWidth() + 80) return;
+        if (w.kind == PUMP) {                                                               // up out of its top, and down on both sides
+            int y = w.y - top - 24;
+            double strong = Math.min(1, t / 300.0) * (1 - ends / 450.0);
+            for (int i = 0; i < 30 * strong; i += 2) { box(g, 0x2E6FC0, x - 3, y - i - 2, 6, 2); box(g, 0x7FBEF4, x - 2, y - i - 2, 3, 2); if ((i + t / 30) % 8 < 3) box(g, 0xE4F6FF, x - 1, y - i - 2, 1, 2); }
+            for (int s = -1; s <= 1; s += 2) for (int arc = 0; arc < 3; arc++) {
+                double vx = s * (24 + arc * 24), vy = -(160 + arc * 28) * strong;
+                for (int i = 0; i < 26; i++) {
+                    double at = (i + t % 60 / 60.0) * .034, px = x + vx * at, py = y - 28 * strong + vy * at + 260 * at * at;
+                    if (py > w.floor - top) break;
+                    int size = i < 6 ? 3 : 2;
+                    box(g, i % 3 == 0 ? 0xE4F6FF : arc == 1 ? 0x7FBEF4 : 0x5FA8E8, (int) px - size / 2, (int) py, size, size + 1);
+                }
+            }
+            blob(g, 0xE4F6FF, x, y - 28 * strong, 3 + t / 70 % 2);
+            return;
+        }
+        int from = w.y - top + 5, floor = w.floor > 0 ? w.floor - top : from + 200, low = (int) Math.min(floor, from + 260 * (t / 1000.0) * (t / 1000.0)), high = from + (int) (260 * (ends / 1000.0) * (ends / 1000.0) * 4);
+        for (int y = Math.max(from, high); y < low; y += 2) {
+            double down = (y - from) / 100.0;
+            int half = (int) Math.round(3.5 + down * 1.6 + 1.3 * Math.sin(y * .21 - t / 55.0)), mid = x + (int) Math.round(1.2 * Math.sin(y * .09 + t / 90.0));
+            box(g, 0x2E6FC0, mid - half, y, 2 * half, 2);
+            box(g, 0x5FA8E8, mid - half + 1, y, 2 * half - 2, 2);
+            box(g, 0x9FD4FF, mid - half + 2, y, Math.max(1, half - 2), 2);
+            if ((y * 3 + t / 6) % 34 < 12) box(g, 0xE4F6FF, mid - 1 + (y / 7 % 3) - 1, y, 1, 2);
+        }
+        if (low >= floor && high < floor) {                                                 // where it lands: foam, and it runs over the floor
+            int wide = (int) Math.min(40, 8 + (t - 600) / 28.0);
+            for (int row = 0; row < 3; row++) box(g, row == 0 ? 0x9FD4FF : 0x5FA8E8, x - wide + row * 5, floor - 1 + row, 2 * (wide - row * 5), 1);
+            for (int i = 0; i < 7; i++) {
+                int fx = x - 15 + i * 5 + (t / 60 + i * 3) % 4, fy = floor - 2 - (t / 45 + i * 2) % 4, r = 2 + (t / 80 + i) % 2;
+                blob(g, 0x7FBEF4, fx, fy, r + 1);
+                blob(g, i % 3 == 0 ? 0xFFFFFF : 0xD6ECFA, fx, fy - 1, r);
+            }
+            for (int i = 0; i < 6; i++) {                                                    // and it spatters up on both sides
+                double age = (t + i * 83) % 420 / 420.0, sx = (i % 2 == 0 ? 1 : -1) * (4 + i * 2 + 16 * age), sy = -22 * age + 26 * age * age;
+                box(g, 0xCFE6F5, x + (int) sx, floor - 3 + (int) sy, age < .5 ? 2 : 1, 2);
+            }
+        }
+    }
+
+    private final Map<Integer, BufferedImage> wetLook = new HashMap<>();
+
+    /** Wet sand is dark and heavy: he is shown so as long as he is wet, lighter again when he is nearly dry. */
+    private void soaked(Graphics g, int left, int top) throws ReflectiveOperationException {
+        if (wet <= 0 || Bosses.beaten()) return;
+        boolean right = Moves.looksRight(0), drying = wet < dry / 4;
+        int clock = Moves.bossClock(), picture = Art.frame(clock), key = (picture * 8 + g.detail()) * 4 + (right ? 2 : 0) + (drying ? 1 : 0);
+        BufferedImage p = wetLook.get(key);
+        if (p == null) {
+            p = g.render(150, 120, on -> Game.drawThing(on, "m", clock, 75, 104, right ? 0 : 2));
+            int d = g.detail();
+            for (int y = 0; y < p.getHeight(); y++) for (int x = 0; x < p.getWidth(); x++) {
+                int c = p.getRGB(x, y);
+                if (c >>> 24 < 40) { p.setRGB(x, y, 0); continue; }
+                double l = (.3 * (c >> 16 & 255) + .59 * (c >> 8 & 255) + .11 * (c & 255)) / 255;
+                boolean sand = (c >> 16 & 255) > (c & 255) + 18 && l > .32;                 // only the sand of him takes the water: darker and browner
+                int gx = x / d, gy = y / d;
+                boolean drop = sand && (gx * 7919 + gy * 104729 + gx * gy * 31) % 61 == 0;  // and here and there a drop on it
+                p.setRGB(x, y, drop ? (drying ? 0x60 : 0xA0) << 24 | 0xA8D8FF : sand ? (drying ? 0x38 : 0x68) << 24 | 0x1C1408 : (drying ? 0x10 : 0x20) << 24 | 0x0A1420);
+            }
+            if (wetLook.size() > 80) wetLook.clear();
+            wetLook.put(key, p);
+        }
+        g.hang(p, Bosses.x() - left, Bosses.y() - top - 104, 150, 120, 0);
+    }
+
     private void fitting(Graphics g, Water w, int x, int y) {
         if (x < -40 || x > g.getClipWidth() + 40) return;
         boolean whole = w.state == WHOLE, ready = whole && System.currentTimeMillis() / 300 % 2 == 0;
@@ -500,12 +693,25 @@ final class Sandman implements Bosses.Boss {
             return;
         }
         if (w.kind == BOTTLE) {
-            box(g, 0x1C0606, x - 5, y - 10, 10, 22);
-            box(g, 0xC4281E, x - 4, y - 8, 8, 19);
-            box(g, 0xF06A50, x - 3, y - 7, 2, 16);
-            box(g, 0xE8E4D8, x - 4, y - 1, 8, 4);
-            box(g, 0x30343C, x - 2, y - 13, 5, 4);
-            box(g, 0x14161C, x + 3, y - 11, 2, 12);
+            if (whole) { box(g, 0x23292E, x - 7, y - 4, 14, 2); box(g, 0x23292E, x - 7, y + 7, 14, 2); }      // its clamps on the wall
+            box(g, 0x1C0606, x - 5, y - 8, 10, 21);                                          // the red bottle: round shoulders, a light side and a dark one
+            box(g, 0x1C0606, x - 4, y - 10, 8, 2);
+            box(g, 0xC4281E, x - 4, y - 7, 8, 19);
+            box(g, 0xC4281E, x - 3, y - 9, 6, 2);
+            box(g, 0xF27860, x - 3, y - 7, 2, 18);
+            box(g, 0xFFC0B0, x - 3, y - 6, 1, 5);
+            box(g, 0x8A1812, x + 2, y - 7, 2, 19);
+            box(g, 0x5C0E0A, x - 4, y + 10, 8, 2);
+            box(g, 0xEDE8D8, x - 4, y - 1, 8, 5);                                            // its label
+            box(g, 0x9A2A1E, x - 3, y, 5, 1);
+            box(g, 0x55606A, x - 3, y + 2, 6, 1);
+            box(g, 0x8D9AA0, x - 1, y - 12, 3, 3);                                           // the valve, its handle, the gauge
+            box(g, 0x14161C, x - 5, y - 14, 8, 2);
+            box(g, 0x14161C, x + 1, y - 12, 2, 1);
+            box(g, 0xE8D040, x - 3, y - 11, 2, 2);
+            box(g, 0x14161C, x + 2, y - 12, 4, 1);                                           // the hose down its side, and the horn
+            box(g, 0x14161C, x + 5, y - 12, 1, 9);
+            box(g, 0x2C3338, x + 4, y - 3, 3, 4);
             return;
         }
         int[] steel = {0x15191D, 0x4A555C, 0x8D9AA0, 0x6A767C, 0x2C3338};                  // a pipe along the wall with its wheel
@@ -551,7 +757,37 @@ final class Sandman implements Bosses.Boss {
                 int x = (int) s.x - left, y = (int) s.y - top;
                 if (s.water && Math.abs(s.vx) + Math.abs(s.vy) > 120) { int tx = x - (int) (s.vx / 38), ty = y - (int) (s.vy / 38); g.drawLine(x, y, tx, ty); if (s.size > 1) g.drawLine(x, y + 1, tx, ty + 1); } else g.fillRect(x, y, s.size, s.size);
             }
-            for (Water w : waters) if (w.kind == BOTTLE && w.state == RUNS) fitting(g, w, (int) w.fx - left, (int) w.fy - top);
+            if (Input.padInUse() && (swamp == HOLDS && deep >= .4 || trapped >= 0) && !Bosses.beaten()) {      // "spin the right stick": the stick, going round, over his head
+                int cx = Game.num("bb", 0) - left, cy = Math.max(30, Game.num("bc", 0) - top - 96);
+                double a = System.currentTimeMillis() % 500 / 500.0 * 2 * Math.PI;
+                blob(g, 0x05070E, cx, cy, 12);
+                g.setColor(0x9CC0F4);
+                g.drawArc(cx - 10, cy - 10, 20, 20, 0, 360);
+                g.drawArc(cx - 9, cy - 9, 18, 18, 0, 360);
+                for (int i = 1; i <= 4; i++) { double b = a - i * .45; box(g, i < 3 ? 0x9CC0F4 : 0x4A6088, cx + (int) Math.round(Math.cos(b) * 6) - 1, cy + (int) Math.round(Math.sin(b) * 6) - 1, 2, 2); }      // its trail
+                blob(g, 0xFFFFFF, cx + Math.cos(a) * 6, cy + Math.sin(a) * 6, 3.5);
+                Game.lettering(16);
+                Game.write(g, "Spin the right stick", cx, cy + 15, 17);
+            }
+            for (Water w : waters) if (w.kind != BOTTLE && w.state == RUNS) stream(g, w, left, top);
+            soaked(g, left, top);
+            Water b = flung;
+            if (b != null) {                                                                 // the extinguisher on his web, and in the air
+                int bx = (int) b.fx - left, by = (int) b.fy - top, mx = Game.num("bb", 0) - left, feet = Game.num("bc", 0) - top;
+                if (!flungFlies) {
+                    boolean round = flungTime >= B_WEB + B_PULL;
+                    int[] hand = Body.swings(g, mx, feet, bx - mx, by - feet, flungTime < B_WEB ? 0 : round ? 1 : .7, flungTime >= B_WEB);
+                    if (flungTime < B_WEB) Webs.shot(g, hand[0], hand[1], bx, by, flungTime / (double) B_WEB);
+                }
+                if (bottle == null || bottleDetail != g.detail()) { bottleDetail = g.detail(); bottle = g.render(24, 32, on -> fitting(on, b, 12, 16)); }
+                g.hang(bottle, bx + Math.sin(flungTurn) * 16, by - Math.cos(flungTurn) * 16, 24, 32, flungTurn);
+            }
+            for (Puff p : puffs) {
+                double q = p.age / (double) p.life, r = p.r * (q < .25 ? .5 + 2 * q : 1 - (q - .25) * .9);
+                if (r < 1) continue;
+                blob(g, 0x8FB4D0, p.x - left, p.y - top, r + 1);
+                blob(g, q > .6 ? 0xCFE6F5 : 0xFFFFFF, p.x - left - 1, p.y - top - 1, r * .7);
+            }
             if (pull != null) Webs.shot(g, Game.num("bb", 0) - left, Game.num("bf", 0) + 18 - top, pull.x - left, pull.y - top, pulled / 110.0);
             if (wet > 0 && !Bosses.beaten()) {                                             // how long he stays wet, under his own bar
                 int x = Bosses.x() - left - 25, y = Bosses.y() - top - 62;

@@ -3,8 +3,8 @@ package pc;
 import javax.microedition.lcdui.Graphics;
 
 /**
- * The metal rods of the last fight. A bundle of them lies in the street; Spider-Man picks it up and carries it on his
- * back. Two of them struck together ring so loud that Venom cannot bear it; at the end they are driven into the ground
+ * The metal rods of the last fight. A bundle of them lies in the street; Spider-Man picks it up and carries it under his
+ * arm. Thrown metal that hits the street near Venom rings too (`Bosses.ring`), less often. Two of them struck together ring so loud that Venom cannot bear it; at the end they are driven into the ground
  * around him. When Venom slams Spider-Man down they fall, and have to be picked up again.
  */
 final class Rods {
@@ -45,8 +45,8 @@ final class Rods {
             begins(TAKES, place >= px ? 1 : -1);
             Body.hold();
         } else if (!Final.rods() && quiet <= 0 && Math.abs(Bosses.x() - px) < HEARS && !Bosses.beaten()) {
-            Prompts.offer("Strike the rods together", Prompts.UP, Prompts.FINISH);
-            if (!Buttons.finisher || !Input.upHeld()) return;
+            Prompts.offer("Strike the rods together", Prompts.SPECIAL);
+            if (!Buttons.special) return;
             Buttons.used();
             begins(CLASH, Bosses.x() >= px ? 1 : -1);
             Body.hold();
@@ -104,12 +104,12 @@ final class Rods {
         int state = Game.num("aX", 0);
         if (!mine || pose != NONE && pose != DRIVES && pose != STRIKES || state == Venom.HELD) return;
         int x = Game.num("bb", 0) - left, y = Game.num("bc", 0) - top, side = Game.flag("U", false) ? 1 : -1, n = many - (pose == STRIKES ? 1 : 0);
-        boolean down = Symbiote.lies() && state != 45 && state != 46;
-        double turn = down ? Math.PI / 2 : -.5 * side, cx = x - side * (down ? 0 : 5), cy = y - (down ? 5 : state == 7 || state == 40 ? 24 : 36);
-        for (int i = 0; i < n; i++) {                                                       // on his back, behind him
-            double off = (i - n / 2.0) * 2.6, dx = Math.sin(turn) * 30, dy = -Math.cos(turn) * 30, ox = Math.cos(turn) * off, oy = Math.sin(turn) * off;
-            rod(g, cx - dx + ox, cy - dy + oy, cx + dx + ox, cy + dy + oy + i % 2 * 3);
-        }
+        if (Symbiote.lies() && state != 45 && state != 46) return;                          // down on the street: they lie under him, not seen
+        // Under his arm at the hip, the way one carries pipes: tight together, the back ends a little lower. Not strapped
+        // across his back (user: "the bars as a backpack" looked wrong), and no more than three are seen.
+        double cy = y - (state == 7 || state == 40 ? 18 : 27), cx = x - side * 2;
+        for (int i = 0, seen = Math.min(3, n); i < seen; i++)
+            rod(g, cx - side * 24, cy + 4 + i * 1.6, cx + side * 17, cy - 2 + i * 1.6);
     }
 
     private static double to(double a, double b, double p) { p = Math.max(0, Math.min(1, p)); p = p * p * (3 - 2 * p); return a + (b - a) * p; }

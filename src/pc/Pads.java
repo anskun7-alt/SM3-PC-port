@@ -133,6 +133,8 @@ final class Pads implements Runnable {
                     if (!on) jRested[j] = false;
                     jOn[j] = on;
                 }
+                Spin.feed(rightX, rightY);
+                rightX = rightY = 0;
                 connected = kind;
                 shake();
                 Thread.sleep(8);
@@ -176,8 +178,14 @@ final class Pads implements Runnable {
         if ((raw & 0x8000) != 0) b |= Y;
         if (lt > 100) b |= LT;
         if (rt > 100) b |= RT;
+        right(xState.get(ValueLayout.JAVA_SHORT, 12) / 32767.0, -xState.get(ValueLayout.JAVA_SHORT, 14) / 32767.0);
         return b | stick(lx / 32767.0, -ly / 32767.0);
     }
+
+    private double rightX, rightY;
+
+    /** The right stick of one controller: the one pushed furthest counts. */
+    private void right(double x, double y) { if (Math.hypot(x, y) > Math.hypot(rightX, rightY)) { rightX = x; rightY = y; } }
 
     /** The stick as four directions; a push of less than 45% is the stick at rest. */
     private static int stick(double x, double y) {
@@ -220,6 +228,7 @@ final class Pads implements Runnable {
         int raw = joyInfo.get(ValueLayout.JAVA_INT, 32), hat = joyInfo.get(ValueLayout.JAVA_INT, 40) & 0xFFFF;
         int[] r = jRange[j];
         double fx = (x - (r[0] + r[1]) / 2.0) / ((r[1] - r[0]) / 2.0), fy = (y - (r[2] + r[3]) / 2.0) / ((r[3] - r[2]) / 2.0);
+        right((joyInfo.get(ValueLayout.JAVA_INT, 16) - 32767.5) / 32767.5, (joyInfo.get(ValueLayout.JAVA_INT, 20) - 32767.5) / 32767.5);      // z and r: the right stick of most
         int b = stick(fx, fy);
         if (jHat[j] && hat != 0xFFFF && hat <= 36000) {
             if (hat >= 31500 - 2250 || hat <= 4500 + 2250) b |= UP;

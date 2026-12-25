@@ -21,18 +21,22 @@ final class Foes {
 
     private static int slid = -1, slideWay, slideFrom, slideTo, slideY, slideWho, rest;
     private static final int SLIDE = 430;
+    /** The black suit: on the way through he webs the man's legs, and pulls them from under him. Since when the pull is on (-1 = not). */
+    private static int pulls = -1, pullX, pullY;
+    private static boolean snare;
 
     private static int sits = -1, sat;
     private static boolean gave;
 
     static boolean busy() { return slid >= 0; }
     static boolean warns() { return act == WARNS; }
-    static boolean drawing() { return busy() || act != NONE || !grit.isEmpty(); }
-    static void clear() { slid = -1; act = NONE; bull = -1; sits = -1; grit.clear(); }
+    static boolean drawing() { return busy() || act != NONE || !grit.isEmpty() || pulls >= 0; }
+    static void clear() { slid = -1; pulls = -1; snare = false; act = NONE; bull = -1; sits = -1; grit.clear(); }
 
     /** Runs in every picture, also during Spider-Man's own moves. */
     static void step(int ms) throws ReflectiveOperationException {
         if (round != Moves.round()) { round = Moves.round(); clear(); pause = 4000; }
+        if (pulls >= 0 && (pulls += ms) > 220) pulls = -1;
         for (double[] s : grit) { s[4] += ms; s[3] += ms * .9; s[0] += s[2] * ms / 1000; s[1] += s[3] * ms / 1000; if (s[4] > 420) grit.remove(s); }
         rides(ms);
         if (Moves.boss() || Game.num("ak", 0) < 2) return;
@@ -153,8 +157,8 @@ final class Foes {
         int ex = Moves.placeX(best), w = ex >= px ? 1 : -1, to = ex + w * 62;
         while (w * (to - ex) > 34 && (!Moves.open(px, to, py) || !Moves.ground(to, py))) to -= w * 6;
         if (w * (to - ex) <= 34) return;
-        if (danger || right > 0 && left > 0) Prompts.offer("Slide through", Prompts.DOWN, Prompts.FINISH);
-        if (!Buttons.finisher || !Moves.downHeld()) return;
+        if (Skills.has(Skills.SLIDE) && (danger || right > 0 && left > 0)) Prompts.offer("Slide through", Prompts.DOWN, Prompts.DODGE);
+        if (!Skills.has(Skills.SLIDE) || !Buttons.dodge || !Moves.downHeld()) return;
         Buttons.used();
         slid = 0;
         slideWay = w;
@@ -162,6 +166,8 @@ final class Foes {
         slideTo = to;
         slideY = py;
         slideWho = Moves.clockOf(best);
+        snare = Moves.black() && !Moves.strong(best) && !Moves.boss() && Skills.has(Skills.SNARE);
+        pulls = -1;
         Fury.face(w);
         Body.hold();
         Game.run("g", 7);
@@ -182,7 +188,15 @@ final class Foes {
             if (Moves.doing(i) > 0 && Moves.doing(i) <= 16) Game.run("e", i, 0);
             Moves.waits(i, 900);
         }
+        if (snare && i >= 0 && Moves.alive(i)) { pullX = Moves.placeX(i); pullY = Moves.placeY(i); }
         if (slid < SLIDE) return;
+        if (snare && i >= 0 && Moves.alive(i) && Moves.standing(i)) {                       // his legs go after the web, and he lies there
+            Moves.beat(i, slideWay, 30, true);
+            Moves.dust(pullX, pullY);
+            Game.run("g", 9);
+            pulls = 0;
+        }
+        snare = false;
         slid = -1;
         rest = 900;
         Game.run("l", 0);
@@ -199,6 +213,12 @@ final class Foes {
     }
 
     static void draw(Graphics g, int left, int top) {
+        boolean pulled = pulls >= 0 && pulls < 220;
+        if (snare && slid > SLIDE / 2 || pulled) {                                          // the web from his hand to the ankles
+            int hx = Game.num("bb", 0) - left - slideWay * 8, hy = slideY - top - 14;
+            Webs.string(g, hx, hy, pullX - left, pullY - top - 4);
+            Webs.string(g, hx, hy + 3, pullX - left, pullY - top - 1);
+        }
         for (double[] s : grit) {
             int size = s[4] < 200 && s[5] > 3 ? 2 : 1;
             g.setColor(s[4] < 160 ? 0xD8C0A8 : 0x8E7688);

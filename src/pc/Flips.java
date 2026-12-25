@@ -34,15 +34,26 @@ final class Flips {
     private static int move = NONE, time, target, webTime = -1, webTo, spins = -1, rest, fell = -1, fallY;
     private static double x, y, vx, vy;
     private static boolean hard;
+    /** Which dodge: around his length, forward, backwards, head first down, stretched and higher. */
+    private static final int TWIST = 0, FRONT = 1, BACKS = 2, DIVE = 3, LAYOUT = 4;
+    private static final String[] NAMES = {"Side twist", "Front flip", "Backflip", "Dive roll", "Layout"};
+    private static int kind, rolls = -1, rollWay, rollY, top, wasAir;
+    private static double rollX;
+    private static boolean dived, diving, calm;
+
+    /** The next landing is a plain one, however far he falls: he comes down from a move of his own. */
+    static void calm() { calm = true; }
+    private static final int ROLLS = 340;
     private static final List<int[]> passed = new ArrayList<>();
 
-    static boolean busy() { return move != NONE; }
-    static boolean drawing() { return move != NONE || shown >= 0 || webTime >= 0 || spins >= 0 || fell >= 0; }
+    static boolean busy() { return move != NONE || rolls >= 0 || diving; }
+    static boolean drawing() { return move != NONE || shown >= 0 || webTime >= 0 || spins >= 0 || fell >= 0 || rolls >= 0; }
     /** He spins out of the way: nothing hits him. */
-    static boolean dodges() { return spins >= 0; }
-    static void clear() { move = NONE; shown = webTime = spins = fell = -1; }
+    static boolean dodges() { return spins >= 0 || rolls >= 0 && rolls < ROLLS - 60; }
+    static void clear() { move = NONE; shown = webTime = spins = fell = rolls = -1; dived = diving = false; }
 
     private static boolean swings(int now) { return now == 15 || now == 17; }
+    private static final int STOMPS = 20;                                                  // what he is doing after Down in the air
     private static boolean air(int now) { return now == 8 || now == 10 || now == 11 || now == 16 || now == 19; }
 
     /** His web was cut: he falls, and has to help himself. */
@@ -61,8 +72,11 @@ final class Flips {
         last = now;
         rest = Math.max(0, rest - ms);
         if (webTime >= 0 && (webTime += ms) > 260) webTime = -1;
+        if (rolls >= 0) { roll(ms); return; }
+        if (diving) { dive(ms); return; }
         if (move != NONE) { fly(ms); return; }
         if (fell >= 0) { tumbles(ms, now); return; }
+        if (ground(ms, free, now, before)) return;
         if (free && now == 16 && swings(before) && spins < 0 && Art.ready() && Game.num("ak", 0) > 1) {
             int[][] all = Moves.black() ? BLACK : RED;
             row = all[next++ % all.length];
@@ -117,15 +131,35 @@ final class Flips {
             spins += ms;
             boolean on = swings(now) || air(now);
             through(on && spins < SPINS);
-            if (on && spins < SPINS) { Art.blank(true); return true; }
+            if (on && spins < SPINS) {
+                Art.blank(true);
+                if (air(now) && kind != TWIST) {                                             // each one carries him its own way
+                    double s = ms / 1000.0, p = spins / (double) SPINS;
+                    int bx = Game.num("bb", 0), by = Game.num("bc", 0);
+                    double dx = kind == FRONT ? 150 : kind == BACKS ? -150 : kind == DIVE ? 60 : 0, dy = kind == LAYOUT ? (p < .6 ? -170 : 0) : kind == DIVE ? 260 : kind == BACKS && p < .4 ? -60 : 0;
+                    int nx = (int) Math.round(Body.inside(bx, by - 26, bx + side * dx * s, 16)), ny = by + (int) Math.round(dy * s);
+                    if (dy < 0 && Moves.solid(nx, ny - 56)) ny = by;
+                    int floor = dy > 0 ? Moves.floorBelow(nx, by - 12) : -1;
+                    if (floor > 0 && ny > floor) ny = floor;
+                    if (nx != bx || ny != by) Moves.place(nx, ny);
+                }
+                return true;
+            }
             spins = -1;
             rest = RESTS;
             return false;
         }
-        if (!free || rest > 0 || !Input.ownWeb() || !Art.ready() || Game.num("ak", 0) < 2 || !(swings(now) || air(now)) || Game.flag("R", false) || Moves.downHeld()) return false;
-        if (danger()) Prompts.offer("Spin aside", Prompts.FINISH);
-        if (!Buttons.finisher) return false;
+        // Down in the air starts the game's own stomp at once, so Down + dodge never found him "in the air": the dive roll takes over from the stomp
+        boolean stomps = now == STOMPS && Moves.downHeld() && Skills.has(Skills.AIR_FLIPS);
+        if (!free || rest > 0 || !Input.ownWeb() || !Art.ready() || Game.num("ak", 0) < 2 || !(swings(now) || air(now) || stomps) || Game.flag("R", false)) return false;
+        int facing = Game.flag("U", false) ? 1 : -1, held = Moves.way();
+        int what = stomps ? DIVE : swings(now) || !Skills.has(Skills.AIR_FLIPS) ? TWIST : Input.upHeld() ? LAYOUT : Moves.downHeld() ? DIVE : held == 0 ? TWIST : held == facing ? FRONT : BACKS;
+        if (danger()) Prompts.offer(NAMES[what], Prompts.DODGE);
+        if (!Buttons.dodge) return false;
         Buttons.used();
+        kind = what;
+        dived = what == DIVE;
+        if (stomps) { diving = true; Body.hold(); }                                         // he is carried down here: the game would stomp
         spins = 0;
         shown = -1;
         side = Game.flag("U", false) ? 1 : -1;
@@ -136,6 +170,83 @@ final class Flips {
     }
 
     private static final int PAST = 98;
+
+    private static final int DIVES = 430;                                                  // game pixels a second
+
+    /** Down and dodge in the air: head first to the ground, where he rolls it off. The game had begun its stomp already, so he is carried here. */
+    private static void dive(int ms) throws ReflectiveOperationException {
+        spins += ms;
+        int now = Game.num("aX", 0);
+        if (now != Venom.HELD && now != 19) { diving = false; spins = -1; through(false); return; }   // something got him after all (19: the game lets a held man in the air fall)
+        Body.hold();
+        int bx = Game.num("bb", 0), by = Game.num("bc", 0);
+        double s = ms / 1000.0;
+        int nx = (int) Math.round(Body.inside(bx, by - 26, bx + side * 70 * s, 16)), ny = by + (int) Math.ceil(DIVES * s);
+        int floor = Moves.floorBelow(nx, by - 12);
+        boolean down = floor > 0 && ny >= floor;
+        if (!down && spins < 1600) { Moves.place(nx, ny); through(true); return; }
+        diving = false;
+        spins = -1;
+        through(false);
+        rest = RESTS;
+        if (!down) { Game.run("l", 19); Game.setNum("bk", 19); return; }                    // no floor to be found below him: he falls on
+        Moves.place(nx, floor);
+        dived = false;
+        if (!begins(side, 54)) Game.run("l", 0);
+    }
+
+    // ---- on the ground: the low roll, asked for or by itself after a long way down ---------------------------------
+
+    private static boolean ground(int ms, boolean free, int now, int before) throws ReflectiveOperationException {
+        int py = Game.num("bc", 0);
+        if (air(now) || swings(now)) { if (wasAir == 0 || py < top) top = py; wasAir = 1; }
+        boolean came = wasAir == 1 && !air(now) && !swings(now);
+        int fallen = came ? py - top : 0;
+        if (came) wasAir = 0;
+        if (!free || !Input.ownWeb() || !Art.ready() || Game.num("ak", 0) < 2 || Game.flag("R", false) || !Skills.has(Skills.AIR_FLIPS)) { dived = false; return false; }
+        boolean plain = calm;
+        if (came) calm = false;
+        if (came && (now == 6 || now == 0 || now == 1) && (dived || fallen > 110 && !plain)) { dived = false; return begins(Game.flag("U", false) ? 1 : -1, 54); }   // he rolls it off
+        if (came) dived = false;
+        if (rest > 0 || !Venom.stands() || Moves.downHeld() || Input.upHeld() || Moves.way() == 0) return false;
+        if (danger()) Prompts.offer("Ground roll", Moves.way() > 0 ? Prompts.RIGHT : Prompts.LEFT, Prompts.DODGE);
+        if (!Buttons.dodge) return false;
+        Buttons.used();
+        return begins(Moves.way(), 84);
+    }
+
+    private static boolean begins(int way, int far) throws ReflectiveOperationException {
+        int px = Game.num("bb", 0), py = Game.num("bc", 0), to = px + way * far;
+        while (way * (to - px) > 20 && (!Moves.open(px, to, py) || !Moves.ground(to, py))) to -= way * 6;
+        if (way * (to - px) <= 20) return false;
+        rolls = 0;
+        rollWay = side = way;
+        rollX = px;
+        rollY = py;
+        fromRoll = px;
+        toRoll = to;
+        passed.clear();
+        Fury.face(way);
+        Body.hold();
+        Game.run("g", 8);
+        return true;
+    }
+
+    private static int fromRoll, toRoll;
+
+    private static void roll(int ms) throws ReflectiveOperationException {
+        rolls += ms;
+        if (Game.num("aX", 0) != Venom.HELD) { rolls = -1; through(false); return; }          // something got him after all
+        Body.hold();
+        double p = Math.min(1, rolls / (double) ROLLS), soft = 1 - (1 - p) * (1 - p);
+        rollX = fromRoll + (toRoll - fromRoll) * soft;
+        Moves.place((int) Math.round(rollX), rollY);
+        through(rolls < ROLLS - 60);
+        if (rolls < ROLLS) return;
+        rolls = -1;
+        rest = RESTS;
+        Game.run("l", 0);
+    }
 
     /** What flies at him flies past him: until it is by, the game does not know what it is. */
     private static void through(boolean on) throws ReflectiveOperationException {
@@ -180,7 +291,8 @@ final class Flips {
         int px = Game.num("bb", 0), py = Game.num("bc", 0), best = -1, least = REACH;
         for (int i = 0; i < Moves.count(); i++) {
             int far = Math.abs(Moves.placeX(i) - px), low = Moves.placeY(i) - py;
-            if (far >= least || low < -30 || low > DEEP || !Moves.canWeb(i) || !Moves.line(px, py, Moves.placeX(i), Moves.placeY(i))) continue;
+            boolean up = Moves.clockOf(i) == Combos.launched() && Moves.alive(i) && Moves.health()[i] > 0;      // the one the Sting has just thrown up: the kick still reaches him
+            if (far >= least || low < (up ? -90 : -30) || low > DEEP || !up && !Moves.canWeb(i) || !Moves.line(px, py, Moves.placeX(i), Moves.placeY(i))) continue;
             least = far;
             best = i;
         }
@@ -259,9 +371,32 @@ final class Flips {
             for (int n = 2; n > 0; n--) { double d = Math.max(1, Math.hypot(vx, vy)); Sprite.ghost(g, Sprite.HIM, hard ? 130 : time < 90 ? 124 : 126, px - vx / d * n * 15, feet - 26 - vy / d * n * 15, side, turn); }
             Sprite.at(g, Sprite.HIM, hard ? 130 : time < 90 ? 124 : 126, px, feet - 26, side, turn);
         } else if (move == OFF) Sprite.at(g, Sprite.HIM, Sprite.of(BACK, time * .85), px, feet - 26, side, 0);
+        else if (rolls >= 0) {                                                               // a ball close to the floor, once over his shoulder
+            double p = Math.min(1, rolls / (double) ROLLS);
+            int[] tuck = {131, 132, 133, 134, 135, 136};
+            if (p < .12 || p > .9) Sprite.stands(g, Sprite.HIM, 105, px, feet, rollWay);
+            else Sprite.at(g, Sprite.HIM, tuck[(int) ((p - .12) / .78 * 5.99)], px, feet - 15, rollWay, 0);
+        }
+        else if (spins >= 0 && kind != TWIST && !swings(Game.num("aX", 0))) flip(g, px, feet);
         else if (spins >= 0) spin(g, px, feet);
         else if (fell >= 0) Sprite.at(g, Sprite.HIM, Sprite.of(TUMBLES, fell % 180), px, feet - 26, side, -side * fell * .0075);
         else if (shown >= 0 && row != null) Sprite.at(g, Sprite.HIM, Sprite.of(row, shown), px, feet - 26, side, 0);
+    }
+
+    /** The four that go head over heels: the game's own rolled-up pictures, or stretched out and turned. */
+    private static void flip(Graphics g, int px, int feet) {
+        double p = Math.min(1, spins / (double) SPINS), soft = p * p * (3 - 2 * p);
+        if (kind == LAYOUT) {                                                              // arms wide, body straight, once over backwards
+            for (int n = 2; n > 0; n--) { double q = Math.max(0, p - n * .07); Sprite.ghost(g, Sprite.HIM, 128, px, feet - 28, side, -side * q * q * (3 - 2 * q) * Math.PI * 2); }
+            Sprite.at(g, Sprite.HIM, 128, px, feet - 28, side, -side * soft * Math.PI * 2);
+            return;
+        }
+        if (kind == DIVE) { Sprite.at(g, Sprite.HIM, p < .25 ? 128 : 130, px, feet - 26, side, side * Math.min(1, p * 3) * 1.9); return; }   // head first
+        int[] tuck = {131, 132, 133, 134, 135, 136};
+        int n = (int) (soft * 1.5 * 5.99) % 6;                                              // one and a half turns
+        int picture = p < .1 ? 129 : p > .9 ? 120 : tuck[kind == BACKS ? 5 - n : n];
+        for (int k = 2; k > 0; k--) Sprite.ghost(g, Sprite.HIM, picture, px - side * (kind == FRONT ? 1 : -1) * k * 9, feet - 26, side, 0);
+        Sprite.at(g, Sprite.HIM, picture, px, feet - 26, side, 0);
     }
 
     private static final int[] AROUND = {143, 60, 142, 60, 141, 60, 153, 70, 141, 60, 142, 60, 143, 60};

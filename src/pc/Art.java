@@ -125,6 +125,15 @@ final class Art {
         return ((int[][]) fB.get(canvas))[s][(((int[][]) fA.get(canvas))[s][clock[at + 1]] >>> 16) + clock[at + 7]] >>> 22;
     }
 
+    /** What the picture someone shows now is made of: the small pictures, where each is put from his feet, and how it is turned over. */
+    static int[][] parts(int who) throws ReflectiveOperationException {
+        int s = Moves.clock()[who * 8], n = frame(who), v = ((int[][]) fC.get(canvas))[s][n];
+        int[] places = ((int[][]) fD.get(canvas))[s];
+        int[][] out = new int[v & 255][];
+        for (int i = 0; i < out.length; i++) { int w = places[(v >>> 16) + i]; out[i] = new int[] {w >>> 22, w << 10 >> 22, w << 20 >> 22, w & 3}; }
+        return out;
+    }
+
     private static int[] whole, empty;                                                       // what his pictures are made of, and the same with nothing in them
     private static int blanked = -1;
 

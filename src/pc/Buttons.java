@@ -34,6 +34,9 @@ final class Buttons {
     static boolean web;
     /** The takedown button was pressed and no move has used it yet. */
     static boolean finisher;
+    /** The dodge button, and the special button (the moves that use a bar), pressed and not used yet. */
+    static boolean dodge, special;
+    private static int dodgeFor, specialFor;
     private static boolean punch;
     private static int webFor, punchFor, finishFor, webAgo = 999, finishAgo = 999;
     private static int close = -1, target = -1, ballX;
@@ -46,7 +49,11 @@ final class Buttons {
     static void again() { punch = true; punchFor = 0; }
 
     /** The press has been used. */
-    static void used() { web = finisher = false; webAgo = finishAgo = 999; }
+    static void used() { web = finisher = dodge = special = kept = false; webAgo = finishAgo = 999; }
+
+    private static boolean kept, wasKept;
+    /** A combo needs this press of the web button when the blow is over: until then no other move gets it, and it is not forgotten so soon. */
+    static void keep() { if (web) { web = false; kept = true; } }
 
     /** Both of them, pressed together or one right after the other. */
     static boolean both() { return webAgo < 240 && finishAgo < 240; }
@@ -55,16 +62,20 @@ final class Buttons {
     static boolean takedown() { return web || finisher; }
 
     /** Between two moves: a press that was meant for the one before is forgotten. */
-    static void hush() { web = finisher = false; webAgo = finishAgo = 999; }
+    static void hush() { web = finisher = dodge = special = kept = false; webAgo = finishAgo = 999; }
 
-    static void clear() { web = punch = finisher = false; close = target = -1; }
+    static void clear() { web = punch = finisher = dodge = special = kept = false; close = target = -1; }
 
     /** At the start of a picture: what was pressed since the last one? */
     static void begin(int ms) {
         webAgo = Math.min(999, webAgo + ms);
         finishAgo = Math.min(999, finishAgo + ms);
-        if (Input.webPressed()) { web = true; webFor = webAgo = 0; } else if (web && (webFor += ms) > (hits() > 0 ? 700 : 260)) web = false;
+        wasKept = kept;
+        if (kept) { web = true; kept = false; }
+        if (Input.webPressed()) { web = true; webFor = webAgo = 0; } else if (web && (webFor += ms) > (wasKept ? 1100 : hits() > 0 ? 700 : 260)) web = false;
         if (Input.finishPressed()) { finisher = true; finishFor = finishAgo = 0; } else if (finisher && (finishFor += ms) > 300) finisher = false;
+        if (Input.dodgePressed()) { dodge = true; dodgeFor = 0; } else if (dodge && (dodgeFor += ms) > 260) dodge = false;
+        if (Input.specialPressed()) { special = true; specialFor = 0; } else if (special && (specialFor += ms) > 300) special = false;
         if (Input.punchPressed()) { punch = true; punchFor = 0; } else if (punch && (punchFor += ms) > (hits() > 0 ? 600 : 300)) punch = false;
     }
 

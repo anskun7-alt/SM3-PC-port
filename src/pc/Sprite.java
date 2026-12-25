@@ -61,6 +61,13 @@ final class Sprite {
     /** On his feet there, as the game itself would show him. */
     static void stands(Graphics g, int set, int number, double x, double feet, int side) { One o = one(g, set, number, side); put(g, o, x + o.midX, feet + o.midY, 0, false); }
 
+    /** On his feet there, and then turned around a place so far from his feet: a glider that tips under him. */
+    static void about(Graphics g, int set, int number, double x, double feet, int side, double turn, double fromX, double fromY) {
+        One o = one(g, set, number, side);
+        double mx = o.midX - fromX, my = o.midY - fromY, c = Math.cos(turn), s = Math.sin(turn);
+        put(g, o, x + fromX + mx * c - my * s, feet + fromY + mx * s + my * c, turn, false);
+    }
+
     /** How high the middle of him is above his feet in that picture (minus = above). */
     static double middle(Graphics g, int set, int number, int side) { return one(g, set, number, side).midY; }
 

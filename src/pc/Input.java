@@ -81,13 +81,19 @@ public final class Input {
         if (button.equals(p.get("finisher"))) return play ? Keys.TAKEDOWN : Keys.SELECT;   // the top one: takedown, and skip in menus
         if (button.equals(p.get("pause"))) return Keys.BACK;
         if (button.equals(p.get("suit"))) return Keys.SUIT;
+        if (button.equals(p.get("dodge"))) return Keys.DODGE;
+        if (button.equals(p.get("special"))) return Keys.SPECIAL;
         return 0;
     }
 
     private static void press(String id, int meaning, boolean down, int pcKey, String padButton) {
         synchronized (lock) {
             if (!down) {
-                held.remove(id);
+                int[] was = held.remove(id);
+                if (was != null && was[0] == Keys.SPECIAL && specialSince != 0) {            // a short press: the special move (a long one was the suit)
+                    if (System.nanoTime() - specialSince < 450_000_000L) specialAsked = true;
+                    specialSince = 0;
+                }
             } else if (PcMenu.active()) {
                 // the settings pages take every press while they show. A key held down since before
                 // they opened does nothing until it is let go; a held direction key repeats.
@@ -100,6 +106,13 @@ public final class Input {
                     meaning = meaning == Keys.ACTION ? HANDS : WEB;
                 }
                 if (meaning == Keys.SUIT) { if (freePlay()) Suit.ask(); meaning = 0; }
+                if (meaning == Keys.DODGE || meaning == Keys.SPECIAL) {
+                    boolean plays = ownWeb() && freePlay() && !Game.flag("aP", false) && Moves.working();
+                    if (!plays) meaning = 0;
+                    else if (meaning == Keys.DODGE) dodgeAsked = true;
+                    else if (padButton != null && Options.pad.get("suit") != null || !Suit.earned()) specialAsked = true;   // nothing to wait for: at once
+                    else specialSince = System.nanoTime();
+                }
                 if (meaning == Keys.TAKEDOWN) meaning = ownWeb() && freePlay() && !Game.flag("aP", false) && Moves.working() ? FINISH : padButton != null ? Keys.SELECT : 0;
                 held.put(id, new int[] {meaning, meaning == 0 ? 0 : button(meaning)});
                 if (meaning == FINISH) { finishAsked = true; later = 0; }
@@ -128,6 +141,10 @@ public final class Input {
     public static void frame() {
         synchronized (lock) {
             held.keySet().removeIf(id -> id.charAt(0) == 'k' && Held.lost(Integer.parseInt(id.substring(1))));
+            if (specialSince != 0 && System.nanoTime() - specialSince >= 500_000_000L) {       // held: the other suit
+                specialSince = 0;
+                if (freePlay()) Suit.ask();
+            }
             if (!held.isEmpty() || !told.isEmpty()) tell();
         }
         // the hints follow the thing in the player's hands: the game's texts are read again for it
@@ -149,7 +166,7 @@ public final class Input {
             case Keys.UP: return upWorks() ? Keys.UP : 0;
             case PAD_JUMP: return !freePlay() ? Keys.ACTION : clinging() || swinging() ? 0 : Keys.UP;
             case PAD_BACK: return freePlay() ? 0 : Keys.BACK;
-            case TAKEN: case HANDS: case WEB: case FINISH: return 0;
+            case TAKEN: case HANDS: case WEB: case FINISH: case Keys.DODGE: case Keys.SPECIAL: return 0;
             default: return meaning;
         }
     }
@@ -173,7 +190,18 @@ public final class Input {
         }
     }
 
-    private static boolean webAsked, punchAsked, finishAsked;
+    private static boolean webAsked, punchAsked, finishAsked, dodgeAsked, specialAsked;
+    private static long specialSince;                                                     // the special key is down since then, and is not used yet
+
+    /** Was the dodge button pressed since the last picture? (Told once.) */
+    static boolean dodgePressed() {
+        synchronized (lock) { boolean now = dodgeAsked; dodgeAsked = false; return now; }
+    }
+
+    /** Was the special button pressed (and let go again soon) since the last picture? (Told once.) */
+    static boolean specialPressed() {
+        synchronized (lock) { boolean now = specialAsked; specialAsked = false; return now; }
+    }
 
     private static long jumpAsked;
     /** Was jump pressed just now? (Told once; the game hears of it too.) */
@@ -301,6 +329,9 @@ public final class Input {
         return h.equals("auto") ? last : h;
     }
 
+    /** The last thing pressed was on a controller. */
+    public static boolean padInUse() { return last.equals("xbox") || last.equals("playstation"); }
+
     /** The controller that is plugged in ("" = none): xbox or playstation. */
     public static String controller() { return Pads.connected(); }
 
@@ -311,7 +342,7 @@ public final class Input {
             String kind = hintKind();
             StringBuilder b = new StringBuilder(kind);
             if (!kind.equals("original")) {
-                for (String a : new String[] {"jump", "action", "web", "select", "takedown", "suit", "back", "up", "down", "left", "right"}) b.append('|').append(label(a));
+                for (String a : new String[] {"jump", "action", "web", "select", "takedown", "dodge", "special", "suit", "back", "up", "down", "left", "right"}) b.append('|').append(label(a));
             }
             stamp = s = b.toString();
         }
@@ -330,6 +361,8 @@ public final class Input {
                 case "back": return padName(kind, Options.pad.get("pause"));
                 case "menu back": return padName(kind, Options.pad.get("web"));
                 case "suit": return padName(kind, Options.pad.get("suit"));
+                case "dodge": return padName(kind, Options.pad.get("dodge"));
+                case "special": return padName(kind, Options.pad.get("special"));
                 default: return action.toUpperCase();              // the directions: stick or D-pad
             }
         }

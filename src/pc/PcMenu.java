@@ -188,6 +188,7 @@ public final class PcMenu {
         if (top > 0) for (int i = 0; i < 5; i++) g.drawLine(x - i, first - 6 + i, x + i, first - 6 + i);
         if (top + n < rows.size()) for (int i = 0; i < 5; i++) g.drawLine(x - i, last + 6 - i, x + i, last + 6 - i);
         if (page.equals("moves of")) sheet(g);
+        if (page.equals("moves")) tree(g);
         String hint = waitingFor != null ? word("ESC = keep it as it is") : rows.get(sel).hint;
         if (hint != null && !hint.isEmpty()) {
             Game.lettering(16);
@@ -283,14 +284,14 @@ public final class PcMenu {
                     r.add(sound(own(ownG, 2)));
                     r.add(hints(own(ownG, 4)));
                     r.add(new Row(settingsWord(), word("Volume, controls, display"), () -> open("more", 0), null));
-                    r.add(new Row(word("MOVES"), word("Every move and how to do it"), () -> open("moves", 0), null));
+                    r.add(guide());
                     r.add(new Row(own(ownG, 6), "", () -> { leave(); Game.run("d", 94, 6, 7); }, null));
                     r.add(new Row(own(ownG, 7), "", () -> { leave(); Game.run("d", 93, 6, 21); }, null));
                 } else {
                     r.add(sound(own(ownE, 0)));
                     volume(r);
                     r.add(hints(own(ownE, 2)));
-                    r.add(new Row(word("MOVES"), word("Every move and how to do it"), () -> open("moves", 0), null));
+                    r.add(guide());
                     r.add(new Row(word("CONTROLS"), word("Keyboard, controller, button hints"), () -> open("controls", 0), null));
                     r.add(new Row(word("DISPLAY"), word("Window, full screen, graphics"), () -> open("display", 0), null));
                     r.add(new Row(own(ownE, 3), "", () -> { resume = sel; leave(); Game.setNum("S", 555); Game.setNum("dS", 0); Game.setNum("do", 145); }, null));
@@ -357,7 +358,7 @@ public final class PcMenu {
         r.add(new Row(backWord(), "", PcMenu::back, null));
     }
 
-    private static final String[][] KEY_NAMES = {{"jump", "JUMP"}, {"action", "PUNCH"}, {"select", "WEB"}, {"takedown", "TAKEDOWN"}, {"suit", "OTHER SUIT"}, {"back", "PAUSE"},
+    private static final String[][] KEY_NAMES = {{"jump", "JUMP"}, {"action", "PUNCH"}, {"select", "WEB"}, {"takedown", "TAKEDOWN"}, {"dodge", "DODGE"}, {"special", "SPECIAL"}, {"suit", "OTHER SUIT"}, {"back", "PAUSE"},
                                                  {"up", "UP"}, {"down", "DOWN"}, {"left", "LEFT"}, {"right", "RIGHT"}};
 
     private static void keys(List<Row> r) {
@@ -370,7 +371,7 @@ public final class PcMenu {
         r.add(new Row(backWord(), "", PcMenu::back, null));
     }
 
-    private static final String[][] PAD_NAMES = {{"jump", "JUMP"}, {"punch", "PUNCH"}, {"web", "WEB"}, {"finisher", "TAKEDOWN"}, {"suit", "OTHER SUIT"}, {"pause", "PAUSE"}};
+    private static final String[][] PAD_NAMES = {{"jump", "JUMP"}, {"punch", "PUNCH"}, {"web", "WEB"}, {"finisher", "TAKEDOWN"}, {"dodge", "DODGE"}, {"special", "SPECIAL"}, {"suit", "OTHER SUIT"}, {"pause", "PAUSE"}};
 
     private static void pad(List<Row> r) {
         String kind = Input.controller().isEmpty() ? (Input.hintKind().equals("playstation") ? "playstation" : "xbox") : Input.controller();
@@ -388,7 +389,7 @@ public final class PcMenu {
 
     private static int movesOf;
 
-    /** Page name, then its moves: name, the buttons, what it does, when it works. [A] hands, [D] web, [J] jump, [E] takedown, [Q] suit; < > ^ v the directions; " > " between two of them: and then. */
+    /** Page name, then its moves: name, the buttons, what it does, when it works. [A] hands, [D] web, [J] jump, [E] takedown, [W] dodge, [S] special, [Q] suit; < > ^ v the directions; " > " between two of them: and then. */
     private static final String[][][] MOVES = {
         {{"HANDS"},
             {"PUNCH AND KICK", "[A] > [A] > [A] > [A]", "Four blows. The last one throws him off his feet.", "It works without an enemy too: the row keeps going."},
@@ -409,23 +410,33 @@ public final class PcMenu {
             {"SWING HIM ROUND", "v + [D]", "Round and round on the web: whoever is near falls.", "You hold him, and others are near."},
             {"WEB HIS FEET", "v + [D]", "For the big ones: his feet stick to the ground. Hit him until he tears loose.", "A big man or a gang leader. Every blow loosens the web a little."},
             {"WEB HIM UP", "[E]", "Web balls grow over him until he lies there for the police.", "Red suit. The enemy is dazed and weak."},
+            {"WEB HIM TO WHAT IS NEAR", "[E]", "To the floor if he is on it; in the air to the ceiling or the wall beside him. He cannot get out of it.", "Close to him, and he is beaten or has next to nothing left. Also at the top of the Spider Sting and after the swing kick."},
             {"SWING", "[J] > [J]", "Swings on a web. [D] in the swing webs the next enemy.", ""},
-            {"SPIN ASIDE", "[J] > [E]", "He turns sideways in the air and the attack goes past. A swing goes on.", "In the air or on a swing."},
+            {"DEADLY STING", "[A] [A] > ^ + [A]", "The black suit, when the skill is bought: one hand webs straight up and tears him off the ground, the other hits far harder. It costs a little health.", "Black suit."},
+            {"WALL TAKEDOWN", "[E]", "On a wall just under a roof: he webs the face of the man up there, pulls him over the edge and leaves him hanging. The black suit slams him against the wall.", "Only on a man who has not noticed you."},
+            {"KICK HIM UP", "[E] > [A]", "Out of the web yank: he kicks the man up as he comes, webs him in the air and he lands webbed to the ground. With ^ he goes to the ceiling, with towards to the next wall.", "Red suit."},
+            {"SIDE TWIST", "[J] > [W]", "He turns around his own length in the air and the attack goes past. A swing goes on.", "In the air or on a swing."},
+            {"FRONT FLIP", "[J] > towards + [W]", "A tucked somersault forward, over whatever comes.", "In the air."},
+            {"BACKFLIP", "[J] > away + [W]", "Over backwards, away from the blow.", "In the air."},
+            {"LAYOUT", "[J] > ^ + [W]", "Stretched out, arms wide, once over backwards and a little higher.", "In the air."},
+            {"DIVE ROLL", "[J] > v + [W]", "Head first down, and he rolls it off on the ground.", "In the air."},
+            {"GROUND ROLL", "< or > + [W]", "A low roll over the shoulder. Nothing touches him in it. After a long fall he rolls by himself.", "On the ground."},
             {"CATCH YOURSELF", "[J]", "A new web, before you hit the ground.", "When your web is cut. Too late, and you fall hard."},
         },
         {{"COMBOS"},
-            {"SPIDER STING", "[A] > [A] > ^ + [A]", "An uppercut that carries both up into the air.", ""},
+            {"SPIDER STING", "[A] > [A] > ^ + [A]", "A rising uppercut from a deep crouch: the fist under his chin carries him up into the air.", ""},
+            {"SPIDER BITE", "[A] > [A] > ^ + [A] > [A]", "At the top of the Spider Sting: the other fist, straight down.", "Only out of the Spider Sting."},
+            {"SWING KICK OUT OF THE STING", "[A] > [A] > ^ + [A] > [J]", "At the top of the Spider Sting: a web, and he swings feet first into the man and takes him along. At the far end he kicks him off.", "The man must still be in the air."},
             {"FLIP KICK", "[A] > [A] > < + [A]", "He jumps off the enemy with a somersault backwards.", "Away from him."},
-            {"MAXIMUM SPIDER", "[A] > [A] > [A] > [A] > [E]", "He darts from one enemy to the next and hits them all. In the black suit: the symbiote storm.", "After it he is tired, and it needs some seconds. The black suit takes some health."},
+            {"MAXIMUM SPIDER", "[A] > [A] > [A] > [A] > [S]", "He darts from one enemy to the next and hits them all. In the black suit: the symbiote storm.", "After it he is tired, and it needs some seconds. The black suit takes some health."},
             {"WEB STRIKE", "> + [E]", "Two webs, and he pulls himself at the enemy, feet first. Also at the Goblin in the air. Jump at the end: he swings away on a web.", "An enemy some steps away."},
             {"WEB IN THE FACE", "[A] > [A] > [D]", "The enemy cannot see for a moment.", ""},
             {"COMBO TO THE WALL", "[A] > [A] > [A] > [D]", "To the next wall. With nobody in front: he swings a webbed enemy near him around, or slings a thing near him at the others.", ""},
             {"COMBO OVER THE HEAD", "[A] > [A] > [A] > [A] > [D]", "Over your head into the ground.", ""},
         },
         {{"BOTH SUITS"},
-            {"SUPLEX", "[E]", "Over his back, head first. Whoever lies where he lands falls too.", "Beside him, and he is dazed, webbed, or below half his strength. A strong one hits back. The big ones are too heavy. The red suit leaves him in a web."},
-            {"LEG SWEEP", "v + [E]", "One turn low over the ground: everyone beside you falls.", ""},
-            {"SLIDE THROUGH", "v + [E]", "Between his legs to the other side.", "You are surrounded, or somebody runs at you."},
+            {"LEG SWEEP", "v + [A]", "One turn low over the ground: everyone beside you falls.", ""},
+            {"SLIDE THROUGH", "v + [W]", "Between his legs to the other side.", "You are surrounded, or somebody runs at you."},
             {"TAKE HIS WEAPON", "^ + [D]", "His weapon flies off. After that he fights with his fists.", "An armed enemy near you."},
             {"GROUND SLAM", "[J] > v + [D]", "A web to the ground and down: the blow knocks everyone near over.", ""},
             {"THROW A THING", "[E]", "A bench, a crate, a bin, a manhole cover: webbed, over your head and at them.", "You stand beside it. < or > chooses the side."},
@@ -437,23 +448,24 @@ public final class PcMenu {
         },
         {{"RED SUIT"},
             {"WEB YANK", "[E]", "He pulls someone far away under himself, flips over him and webs him to the ground.", "An enemy some steps away, nobody close."},
-            {"TWO AT ONCE", "[E]", "A leap, one web for each, and their heads meet under him.", "One enemy on each side, some steps away."},
-            {"SPIDER-SENSE", "[E]", "He bends back under the blow, then one push sends the man down the street.", "At the very moment an enemy beside you strikes."},
+            {"TWO AT ONCE", "^ + [S]", "A leap, one web for each, and their heads meet under him.", "One enemy on each side, some steps away."},
+            {"SPIDER-SENSE", "[W]", "He bends back under the blow, then one push sends the man down the street.", "At the very moment an enemy beside you strikes."},
             {"OVER HIS BACK", "[A] > [A] > [A] > [E]", "He vaults over him, pulls his legs away from behind and webs him.", ""},
             {"WEBBED TO THE GROUND", "", "Whoever has less than half his strength stays there. The others tear loose after a while: hit them before that.", ""},
-            {"WEB BLAST", "^ + [E]", "Webs everyone around at once.", "The WEB bar is full."},
+            {"WEB BLAST", "[S]", "Webs everyone around at once.", "The WEB bar is full."},
             {"HANG FROM A LAMP", "^ + [D]", "He hangs from the street lamp.", "You hold him near a lamp."},
-            {"CHANGE THE SUIT", "[Q]", "The black one creeps up his leg and closes over him. The story does it by itself after the first Goblin.", "Only when the story is finished."},
+            {"CHANGE THE SUIT", "hold [Q]", "The black one creeps up his leg and closes over him. The story does it by itself after the first Goblin.", "Only when the story is finished."},
         },
         {{"BLACK SUIT"},
             {"HITS GIVE HEALTH", "", "The black suit takes a little health all the time. Every hit gives some of it back.", ""},
-            {"VENOM SPIKES", "[J] > [D] + [E]", "His fist hits the ground and spikes shoot up under everyone near.", "In the air, and the SPIKES bar is full."},
-            {"SPIKE BURST", "^ + [E]", "Webs them, pulls them in, and spikes shoot out of him.", "The SPIKES bar is full."},
-            {"SPIKES ALL AROUND", "^ + [E]", "Nobody is pulled: the spikes come at once, out of him and out of the ground.", "The SPIKES bar is full and two or more stand close around you."},
-            {"RAGE", "> + [E]", "A storm of blows that hit everyone around.", "The RAGE bar is full. Afterwards he is out of breath."},
+            {"LEG SNARE", "v + [W]", "In the slide he webs the man's legs and pulls them away from under him.", "Black suit."},
+            {"VENOM SPIKES", "[J] > [S]", "His fist hits the ground and spikes shoot up under everyone near.", "In the air, and the SPIKES bar is full."},
+            {"SPIKE BURST", "[S]", "Webs them, pulls them in, and spikes shoot out of him.", "The SPIKES bar is full."},
+            {"SPIKES ALL AROUND", "[S]", "Nobody is pulled: the spikes come at once, out of him and out of the ground.", "The SPIKES bar is full and two or more stand close around you."},
+            {"RAGE", "> + [S]", "A storm of blows that hit everyone around.", "The RAGE bar is full. Afterwards he is out of breath."},
             {"GROUND POUND", "v + [E]", "He beats him into the ground.", "The enemy is dazed and weak."},
             {"TEAR HIM DOWN", "[J] > [J] > [D]", "Out of the swing he tears an enemy off his feet.", "While he swings on a web."},
-            {"CHANGE THE SUIT", "[Q]", "He tears the black one off and throws it away.", "Only when the story is finished."},
+            {"CHANGE THE SUIT", "hold [Q]", "He tears the black one off and throws it away.", "Only when the story is finished."},
         },
         {{"BOSSES"},
             {"GOBLIN IN THE AIR", "[E]", "Web strike: up to him and both feet into him. Or web him on his glider with [D]: for a moment he is open, then he tears it off. His glider stays his.", "He is near you in the air."},
@@ -465,27 +477,116 @@ public final class PcMenu {
             {"DO NOT SUPLEX HIM", "", "He flies up with you and slams you into the ground.", ""},
             {"HIS BOMB IN THE CITY", "", "One minute to beat him. When it goes off, the houses fall and the mission is lost.", "He sets it when he is hurt."},
             {"SANDMAN", "^ + [D]", "Break a pipe or a pump near him: only right under the falling water he gets wet, and then he can be hurt.", ""},
-            {"OUT OF THE SAND", "< > < >", "Quickly, left and right. Then ^ + [D] pulls you out, or v + [D] washes the sand off.", ""},
-            {"VENOM", "^ + [E]", "Strike the rods together: he cannot stand the noise.", "Pick them up first with [E]."},
-            {"THE END", "v + [D]", "Drive a rod into the ground at each of the four marks. Then strike them with [E].", ""},
-            {"THE BULL", "[J]", "A big man lowers his head and runs. Nothing stops him: jump, or slide through with v + [E].", ""},
+            {"OUT OF THE SAND", "< > < >", "On a controller: spin the right stick round and round, whole circles. On the keyboard: left and right, quickly. Then ^ + [D] pulls you out, or v + [D] washes the sand off.", ""},
+            {"VENOM", "[S]", "Strike the rods together: he cannot stand the noise.", "Pick them up first with [E]."},
+            {"THE END", "v + [D]", "Drive a rod into the ground at each of the four marks. Then strike them with [S].", ""},
+            {"THE BULL", "[J]", "A big man lowers his head and runs. Nothing stops him: jump, or slide through with v + [W].", ""},
         },
     };
 
+    /** The one way in: the guide to the moves, and the skills in it. */
+    private static Row guide() {
+        if (!Options.moves) return new Row(word("MOVES"), word("Every move and how to do it"), () -> open("moves", 0), null);
+        return new Row(word("MOVES") + (GameLoader.language() > 0 ? "  " : " AND ") + word("SKILLS") + ": " + Skills.left(), word("Every move, how to do it, and the skills your points buy"), () -> open("moves", 0), null);
+    }
+
+    private static String points() { return Skills.left() + " OF " + Skills.earned() + " POINTS LEFT"; }
+
+    private static final int[] pageOfRow = new int[MOVES.length];
+
     private static void moves(List<Row> r) {
+        java.util.Arrays.fill(pageOfRow, -1);
         for (int i = 0; i < MOVES.length; i++) {
             if (i == 2 && !Input.ownWeb()) continue;                         // one button for all: no combos
-            int page = i;
-            r.add(new Row(MOVES[i][0][0], "", () -> { movesOf = page; open("moves of", 0); }, null));
+            int page = i, open = 0;
+            if (Options.moves) for (int m = 1; m < MOVES[i].length; m++) { int s = Skills.of(MOVES[i][m][0]); if (s >= 0 && !Skills.owned(s)) open++; }
+            pageOfRow[r.size()] = i;
+            r.add(new Row(MOVES[i][0][0], open > 0 && Window.width() < ROOM ? open + (open == 1 ? " MOVE" : " MOVES") + " TO BUY HERE - " + points() : "", () -> { movesOf = page; open("moves of", 0); }, null));
+        }
+        if (Options.moves) {
+            Runnable shown = () -> { Options.skillsShown = !Options.skillsShown; Options.save(); };
+            r.add(new Row("SKILLS ON SCREEN: " + onOff(Options.skillsShown), "The skills of the suit you wear, small, at the top of the picture", shown, d -> shown.run()));
+            if (Skills.test()) {
+                r.add(new Row("UNLOCK ALL (TEST)", "Only in the test build", Skills::all, null));
+                r.add(new Row("LOCK ALL (TEST)", "Only in the test build", Skills::none, null));
+            }
         }
         r.add(new Row(backWord(), "", PcMenu::back, null));
     }
 
+    /** The moves of a page. One that is a skill says what it costs until it is bought: Enter buys it. */
     private static void movesOf(List<Row> r) {
         String[][] all = MOVES[movesOf];
         boolean room = Window.width() >= ROOM;
-        for (int i = 1; i < all.length; i++) r.add(new Row(all[i][0], room ? "" : buttons(all[i][1].isEmpty() ? all[i][2] : all[i][1]), () -> { }, null));
+        for (int i = 1; i < all.length; i++) {
+            int s = Options.moves ? Skills.of(all[i][0]) : -1, cost = s < 0 ? 0 : Skills.COST[s];
+            boolean buy = s >= 0 && !Skills.owned(s);
+            String price = cost + (cost == 1 ? " POINT" : " POINTS"), keys = buttons(all[i][1].isEmpty() ? all[i][2] : all[i][1]);
+            String hint = buy ? (Skills.left() >= cost ? "ENTER BUYS IT - " : "NOT ENOUGH POINTS - ") + points() : "";
+            r.add(new Row(all[i][0] + (buy ? ": " + price : ""), room ? "" : buy ? keys + " - " + hint : keys, () -> { if (buy && Skills.buy(s)) Game.run("g", 7); }, null));
+        }
         r.add(new Row(backWord(), "", PcMenu::back, null));
+    }
+
+    private static void plate(Graphics g, int left, int y, int wide, int bottom) {
+        for (int i = 0; i < bottom - y + 8; i++) { g.setColor(i < 22 ? 0x0C3C86 : 0x0A1428); g.fillRect(left - 6, y - 4 + i, wide + 12, 1); }
+        g.setColor(0x5C8CD0);
+        g.drawRect(left - 6, y - 4, wide + 11, bottom - y + 8);
+    }
+
+    /** Beside the list of pages: the skill tree. A plate for every skill, branch by branch: full colour = owned, framed = the points are there, dark = not yet; under it what it costs. The skills of the page picked have a white edge. */
+    private static void tree(Graphics g) {
+        if (Window.width() < ROOM || !Options.moves) return;
+        int left = 14, wide = Math.min(232, Window.width() - 214), y = 20, bottom = Game.num("w", Window.H - 28) - 8;
+        plate(g, left, y, wide, bottom);
+        Game.lettering(16);
+        int line = Game.lineHeight() + 2, earned = Skills.earned(), spent = Skills.spent(), per = Math.max(1, wide / 8);
+        Game.write(g, word("SKILLS"), left, y + 2, 20);
+        Game.write(g, Skills.left() + " / " + earned, left + wide, y + 2, 24);
+        y += 32;
+        for (int i = 0; i < earned; i++) {                                                  // the points: a box for each, the spent ones dark
+            g.setColor(i < spent ? 0x34466A : 0xF4C83C);
+            g.fillRect(left + i % per * 8, y + i / per * 8, 6, 6);
+        }
+        y += (earned - 1) / per * 8 + 12;
+        Game.write(g, points(), left, y, 20);
+        y += line + 10;
+        int page = sel >= 0 && sel < pageOfRow.length ? pageOfRow[sel] : -1, dot = wide >= 226 ? 2 : 1, gap = dot == 2 ? 6 : 4;
+        for (int b = 0; b < 3; b++) {
+            int have = 0, all = 0;
+            for (int i = 0; i < Skills.COUNT; i++) if (Skills.BRANCH[i] == b) { all++; if (Skills.owned(i)) have++; }
+            g.setColor(Skills.COLOUR[b]);
+            g.fillRect(left, y + line - 1, wide, 1);
+            Game.write(g, Skills.BRANCHES[b], left, y - 2, 20);
+            Game.write(g, have + " / " + all, left + wide, y - 2, 24);
+            y += line + 6;
+            int x = left, before = -1, size = 0;
+            for (int i = 0; i < Skills.COUNT; i++) {
+                if (Skills.BRANCH[i] != b) continue;
+                if (before >= 0) { g.setColor(Skills.owned(i) && Skills.owned(before) ? Skills.COLOUR[b] : 0x33405A); g.fillRect(x - gap, y + size / 2 - 1, gap, 2); }
+                boolean marked = false;
+                if (page >= 0) for (int m = 1; m < MOVES[page].length; m++) if (Skills.of(MOVES[page][m][0]) == i) marked = true;
+                size = Skills.badge(g, i, x, y, dot, Skills.state(i), marked);
+                int cost = Skills.COST[i], from = x + (size - cost * 5 + 2) / 2;
+                for (int c = 0; c < cost; c++) { g.setColor(Skills.owned(i) ? Skills.COLOUR[b] : Skills.state(i) == 1 ? 0xF4C83C : 0x4A566C); g.fillRect(from + c * 5, y + size + 3, 3, 3); }
+                x += size + gap;
+                before = i;
+            }
+            y += size + 18;
+        }
+        String[] says = {"OWNED", "CAN BUY", "NOT YET"};                                    // what the three looks mean
+        int x = left;
+        for (int s = 0; s < 3 && y + 14 < bottom; s++) {
+            Skills.badge(g, Skills.STING, x, y, 1, s, false);
+            Game.write(g, says[s], x + 16, y + 6 - Game.lineHeight() / 2, 20);
+            x += 22 + Game.textWidth(says[s]);
+        }
+        y += 22;
+        if (page >= 0 && y + 3 * line < bottom) {
+            int open = 0;
+            for (int m = 1; m < MOVES[page].length; m++) { int s = Skills.of(MOVES[page][m][0]); if (s >= 0 && !Skills.owned(s)) open++; }
+            written(g, MOVES[page][0][0] + ": " + (open == 0 ? "nothing to buy here." : open + (open == 1 ? " move" : " moves") + " to buy here (white edge).") + " Open the page: every move, how to do it, and Enter buys it.", left, y, wide, line, false);
+        }
     }
 
     private static final int ROOM = 400;                                                    // so wide the picture must be to have the page beside the list
@@ -496,15 +597,23 @@ public final class PcMenu {
         if (Window.width() < ROOM || sel + 1 >= all.length) return;
         String[] m = all[sel + 1];
         int left = 14, wide = Math.min(232, Window.width() - 214), y = 20, bottom = Game.num("w", Window.H - 28) - 8;
-        for (int i = 0; i < bottom - y + 8; i++) { g.setColor(i < 22 ? 0x0C3C86 : 0x0A1428); g.fillRect(left - 6, y - 4 + i, wide + 12, 1); }
-        g.setColor(0x5C8CD0);
-        g.drawRect(left - 6, y - 4, wide + 11, bottom - y + 8);
+        plate(g, left, y, wide, bottom);
         Game.lettering(16);
         int line = Game.lineHeight() + 2;
         Game.write(g, m[0], left, y + 2, 20);
         String kind = Input.hintKind(), device = kind.equals("xbox") ? "XBOX" : kind.equals("playstation") ? "PLAYSTATION" : kind.equals("keyboard") ? "KEYBOARD" : "";
         Game.write(g, device, left + wide, y + 2, 24);
         y += 34;
+        int skill = Options.moves ? Skills.of(m[0]) : -1;
+        if (skill >= 0) {                                                                    // it is a skill: its picture, its branch, and how it stands
+            int state = Skills.state(skill), cost = Skills.COST[skill], size = Skills.badge(g, skill, left, y, 2, state, false);
+            String price = cost + (cost == 1 ? " POINT" : " POINTS");
+            Game.write(g, Skills.BRANCHES[Skills.BRANCH[skill]] + " SKILL" + (Skills.NAME[skill].equals(m[0]) || m[0].equals("SPIDER-SENSE") || m[0].equals("SPIKES ALL AROUND") ? "" : ": " + Skills.NAME[skill]), left + size + 8, y + 1, 20);
+            Game.write(g, state == 0 ? "OWNED" : state == 1 ? price + " - ENTER BUYS IT" : price + " - NOT ENOUGH YET", left + size + 8, y + 1 + line, 20);
+            if (state != 0) Game.write(g, points(), left + size + 8, y + 1 + 2 * line, 20);
+            for (int c = 0; c < cost; c++) { g.setColor(state == 0 ? Skills.COLOUR[Skills.BRANCH[skill]] : state == 1 ? 0xF4C83C : 0x4A566C); g.fillRect(left + wide - cost * 6 + c * 6, y + 3, 4, 4); }
+            y += Math.max(size, 3 * line) + 12;
+        }
         if (!m[1].isEmpty()) y = written(g, m[1], left, y, wide, line + 6, true) + 12;
         y = written(g, m[2], left, y, wide, line, false) + 10;
         if (!m[3].isEmpty()) { g.setColor(0x5C8CD0); g.fillRect(left, y - 8, wide, 1); written(g, m[3], left, y, wide, line, false); }
@@ -519,7 +628,7 @@ public final class PcMenu {
             boolean then = keys && w.equals(">") && i > 0 && i + 1 < words.length && words[i - 1].startsWith("[") | words[i - 1].equals(">") && i > 1 && !words[i - 2].equals(">") | "v^<".contains(words[i - 1]) && words[i + 1].startsWith("[");
             if (w.length() > 3 && w.startsWith("[")) { tail = w.substring(3); w = w.substring(0, 3); }
             if (w.length() == 2 && "<>^v".indexOf(w.charAt(0)) >= 0) { tail = w.substring(1); w = w.substring(0, 1); }
-            int button = then ? -1 : w.equals("[A]") ? Prompts.ACTION : w.equals("[D]") ? Moves.webButton() : w.equals("[E]") ? Prompts.FINISH
+            int button = then ? -1 : w.equals("[A]") ? Prompts.ACTION : w.equals("[D]") ? Moves.webButton() : w.equals("[E]") ? Prompts.FINISH : w.equals("[W]") ? Prompts.DODGE : w.equals("[S]") ? Prompts.SPECIAL
                     : w.equals("^") ? Prompts.UP : w.equals("v") ? Prompts.DOWN : w.equals("<") ? Prompts.LEFT : w.equals(">") ? Prompts.RIGHT : -1;
             String key = w.equals("[J]") ? Input.label("jump") : w.equals("[Q]") ? Input.label("suit") : null;
             int size = then ? 7 : button >= 0 ? Prompts.picture(null, button, 0, 0) : key != null ? Game.textWidth(key) + 8 : Game.textWidth(w);
@@ -542,11 +651,25 @@ public final class PcMenu {
     private static String buttons(String how) {
         String web = Input.label(Input.ownWeb() ? "web" : "action");
         return how.replace(" > [", ", [").replace("[Q]", Input.label("suit")).replace("[A]", Input.label("action")).replace("[D]", web).replace("[J]", Input.label("jump"))
-                .replace("[T]", Input.padShown() && Input.ownWeb() ? Input.label("takedown") : web).replace("[E]", Input.label("takedown"))
+                .replace("[T]", Input.padShown() && Input.ownWeb() ? Input.label("takedown") : web).replace("[E]", Input.label("takedown")).replace("[W]", Input.label("dodge")).replace("[S]", Input.label("special"))
                 .replace("v + ", "\u00B3 + ").replace("^ + ", "\u00B2 + ").replaceAll(": v$", ": \u00B3");
     }
 
     private static void display(List<Row> r) {
+        // three ways to play, in one line: the game as it was, the same with the new pictures, or with everything that is new
+        int which = Options.moves ? (Options.enhanced ? 2 : 3) : Options.enhanced ? 1 : 0;
+        IntConsumer game = d -> {
+            int next = Math.floorMod((which > 2 ? 2 : which) + (d < 0 ? -1 : 1), 3);
+            Options.moves = next == 2;
+            Options.enhanced = next >= 1;
+            Options.quick = next == 2;
+            if (Options.moves) Options.teachAgain();
+            Options.save();
+            if (Options.enhanced) Textures.rescan();
+        };
+        r.add(new Row(word("GAME") + ": " + word(which == 0 ? "ORIGINAL" : which == 1 ? "ENHANCED" : which == 2 ? "EVERYTHING NEW" : "YOUR OWN"),
+                word(which == 0 ? "The game as it was on the phone" : which == 1 ? "The original game with the new pictures" : which == 2 ? "New pictures, new moves, combos and skills" : "Set by the lines below"),
+                () -> game.accept(1), game));
         Runnable wide = () -> { Options.wide = !Options.wide; Options.save(); };
         r.add(new Row(word("SCREEN") + ": " + word(Options.wide ? "WIDE" : "ORIGINAL"), word("Changes at the next start of the game"), wide, d -> wide.run()));
         IntConsumer size = d -> { Options.window = cycle(Options.WINDOWS, Options.window, d); Options.save(); Window.resize(); };
@@ -564,6 +687,13 @@ public final class PcMenu {
                 Options.quick ? word("Jumps, webs and guns start a little sooner") : word("As on the phone"), quick, d -> quick.run()));
         Runnable moves = () -> { Options.moves = !Options.moves; if (Options.moves) Options.teachAgain(); Options.save(); };
         r.add(new Row(word("NEW MOVES") + ": " + onOff(Options.moves), word("Slams, wall webs, takedowns, combos"), moves, d -> moves.run()));
+        java.util.function.IntConsumer hard = d -> {
+            int at = java.util.Arrays.asList(Options.DIFFICULTIES).indexOf(Options.difficulty);
+            Options.difficulty = Options.DIFFICULTIES[Math.floorMod(at + (d < 0 ? -1 : 1), Options.DIFFICULTIES.length)];
+            Options.save();
+        };
+        String hurts = Options.difficulty.equals("easy") ? "Hits hurt less, one attacks at a time" : Options.difficulty.equals("hard") ? "Hits hurt more, three attack at once" : "The game as it is meant";
+        r.add(new Row(word("DIFFICULTY") + ": " + word(Options.difficulty.toUpperCase()), word(hurts), () -> hard.accept(1), d -> hard.accept(d)));
         if (Options.moves) {
             Runnable blood = () -> { Options.blood = !Options.blood; Options.save(); };
             r.add(new Row(word("BLOOD") + ": " + onOff(Options.blood), word("Only in the black suit"), blood, d -> blood.run()));

@@ -13,7 +13,7 @@ import javax.microedition.lcdui.Graphics;
 public final class Prompts {
     private Prompts() { }
 
-    static final int ACTION = 0, UP = 1, RIGHT = 2, DOWN = 3, LEFT = 4, WEB = 5, FINISH = 10;      // 0 to 4: the game's own order of the pictures
+    static final int ACTION = 0, UP = 1, RIGHT = 2, DOWN = 3, LEFT = 4, WEB = 5, FINISH = 10, SPECIAL = 15, DODGE = 20;      // 0 to 4: the game's own order of the pictures
     private static final int[] HINT = {5, 1, 4, 2, 3};                                     // where the game keeps each of them in its list h
     private static final int LINE = 14, MOST = 3;
 
@@ -143,7 +143,7 @@ public final class Prompts {
     static int picture(Graphics g, int b, int x, int y) { return button(g, b, true, x, y, true); }
 
     private static int button(Graphics g, int b, boolean lit, int x, int y, boolean together) {
-        special = b == WEB ? "web" : b == FINISH ? "takedown" : b == UP && (together || kickUp()) ? "up" : "";
+        special = b == WEB ? "web" : b == FINISH ? "takedown" : b == SPECIAL ? "special" : b == DODGE ? "dodge" : b == UP && (together || kickUp()) ? "up" : "";
         int w = Game.button(g, b % 5, lit, x, y);
         special = "";
         return w;

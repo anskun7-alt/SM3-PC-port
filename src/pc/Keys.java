@@ -33,6 +33,8 @@ public final class Keys {
     public static final int TAKEDOWN = -105;
     /** Not a phone key: the other suit, once the story is done. */
     public static final int SUIT = -109;
+    /** Not phone keys: getting out of the way (roll, flips, spins), and the strong moves that use a bar. Held for half a second, the special button changes the suit. */
+    public static final int DODGE = -110, SPECIAL = -111;
 
     /** action name, what it stands for, the usual PC keys, a note for the file. */
     private static final String[][] ACTIONS = {
@@ -43,12 +45,14 @@ public final class Keys {
         {"jump",   "-101", "S, SPACE", "jump, swing"},
         {"action", "-5",   "A, ENTER", "punch, kick, pick up, OK, close a talk box"},
         {"select", "-6",   "D",        "web and all web moves; in menus the word at the bottom left: Select, Skip, Play"},
-        {"takedown", "-105", "E",      "takedowns, and the special moves of the black suit"},
-        {"suit",   "-109", "Q",        "the red or the black suit, once the story is finished"},
+        {"takedown", "-105", "E",      "finishing a dazed or worn-down enemy"},
+        {"dodge",  "-110", "W",        "roll on the ground, flips and spins in the air"},
+        {"special", "-111", "Q",       "the strong moves that use a bar; held for half a second: the other suit"},
+        {"suit",   "-109", "",         "a key of its own for the other suit, if you want one (usually: hold the special key)"},
         {"back",   "-7",   "ESC",      "pause menu while playing; the word at the bottom right: Back, Exit"},
     };
     /** The actions the player can give another key in the game, in the order they are listed. */
-    public static final String[] CHANGEABLE = {"jump", "action", "select", "takedown", "suit", "back", "up", "down", "left", "right"};
+    public static final String[] CHANGEABLE = {"jump", "action", "select", "takedown", "dodge", "special", "suit", "back", "up", "down", "left", "right"};
 
     private static Map<String, List<String>> chosen;          // action -> key names, new set
     private static Map<Integer, Integer> keys;                // PC key -> what it stands for, new set
@@ -72,6 +76,7 @@ public final class Keys {
             }
         }
         List<String> names = chosen.get(action);
+        if (action.equals("suit") && (names == null || names.isEmpty())) names = chosen.get("special");     // held
         return names == null || names.isEmpty() ? "" : names.get(0);
     }
 

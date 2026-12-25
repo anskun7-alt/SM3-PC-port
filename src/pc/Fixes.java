@@ -36,7 +36,8 @@ public final class Fixes {
     private static final int LEFT = 3, TIME = 4;                       // in a clock: rounds left, time in this step
     private static final int WEB_WIND_UP = 23, WEB_OUT = 24;           // what the player can be doing
 
-    private static int lostThrow, windUp;
+    private static int lostThrow, windUp, thingTime;
+    private static final int THING_HOLD = 1400;                        // so long he keeps a street thing on his web and waits for the pull
 
     /** Beside a sign its text stays open. A talk box that comes then takes the text away when it closes, and the game fell
      *  over the sign without a text. Now he simply comes upon the sign once more. */
@@ -144,6 +145,15 @@ public final class Fixes {
             }
         }
         if (!letGo && jumpPressed.getBoolean(null)) letGo = true;      // Jump lets go of the web
+        // a street thing on the web: the phone game waited for the pull without end, and no other button did anything
+        boolean thingOnly = !letGo && !flies && thingHeld.getInt(null) >= 0 && enemyHeld.getInt(null) < 0 && !thrown.getBoolean(null);
+        thingTime = thingOnly ? thingTime + ms : 0;
+        if (thingTime > THING_HOLD || thingTime > 120 && Buttons.hands()) {
+            thingTime = 0;
+            letGo = true;
+            thingHeld.setInt(null, -1);
+            if (Game.num("aX", 0) == WEB_OUT) Game.run("l", 0);
+        }
         if (letGo) webHeld.setBoolean(null, false);
     }
 

@@ -14,7 +14,10 @@ import javax.microedition.lcdui.Graphics;
 final class Gentle {
     private Gentle() { }
 
-    private static final int NONE = 0, YANK = 1, TWO = 2, DODGE = 3, OVER = 4, LIGHT = 30;
+    private static final int NONE = 0, YANK = 1, TWO = 2, DODGE = 3, OVER = 4, KICKUP = 5, LIGHT = 30;
+    /** The kick out of the yank: where he ends (0 the ground, 1 the ceiling, 2 a wall), and where that is. */
+    private static int kickTo, kickAt;
+    private static double kickFrom, kickHigh;
     private static final double[]
             BACK =  {0, 4, -20,   -22, -46, -68, -56,  -12, -12, -22, -14,  13, 3, -11, 3,   1, 1, 1, 1,      4.5, 2.8, .95},
             WINGS = {0, 0, -24,     2, 2, 2, 6,         23, -37, -22, -37,   8, -5,  -7, -1, 1, 1, 1, 1,      5.5, 3, 1};
@@ -29,6 +32,8 @@ final class Gentle {
     private static Object round;
 
     static boolean busy() { return move != NONE; }
+    /** Are his feet webbed to the ground? */
+    static boolean held(int clock) { return bound.containsKey(clock); }
     static void clear() { move = NONE; }
     static boolean drawing() { return move != NONE || !bound.isEmpty(); }
     static void afresh() { move = NONE; bound.clear(); }
@@ -77,32 +82,43 @@ final class Gentle {
     static void step(int ms, boolean free) throws ReflectiveOperationException {
         rest = Math.max(0, rest - ms);
         if (move != NONE) { go(ms); return; }
-        if (!free || Moves.black() || !Input.ownWeb() || !Art.ready() || Game.num("ak", 0) < 2 || !Venom.stands() || Moves.downHeld() || Input.upHeld()) return;
+        if (!free || Moves.black() || !Input.ownWeb() || !Art.ready() || Game.num("ak", 0) < 2 || !Venom.stands() || Moves.downHeld()) return;
+        boolean up = Input.upHeld();                                                       // Up + the special button: two at once. Nothing else here works with Up held
         int facing = Game.flag("U", false) ? 1 : -1, hits = Buttons.hits(), px = Game.num("bb", 0), py = Game.num("bc", 0);
         if (hits == 3) {
+            if (up) return;
             int i = next(facing, 4, 62);
-            if (i < 0 || Moves.strong(i) || !landing(Moves.placeX(i) + facing * 46, py)) return;
+            if (i < 0 || Moves.strong(i) || !landing(Moves.placeX(i) + facing * 46, py) || !Skills.has(Skills.OVER_BACK)) return;
             Prompts.offer("Over his back", Prompts.FINISH);
             if (Buttons.finisher && Buttons.landed()) begin(OVER, facing, i, -1);
             return;
         }
         if (hits != 0) return;
         for (int way : new int[] {facing, -facing}) {
+            if (up || !Skills.has(Skills.SENSE_DODGE)) break;
             int i = next(way, 0, 48);
             if (i < 0 || Moves.mood(i) != 5 || Moves.looksRight(i) == way > 0) continue;
-            Prompts.offer("Spider-sense!", Prompts.FINISH);
-            if (Buttons.finisher) { begin(DODGE, way, i, -1); return; }
+            Prompts.offer("Spider-sense!", Prompts.DODGE);
+            if (Buttons.dodge) { begin(DODGE, way, i, -1); return; }
         }
         if (Moves.boss() || rest > 0 || Moves.way() != 0 || Hurl.beside() || next(1, -10, 44) >= 0 || next(-1, -10, 44) >= 0) return;
         int right = next(1, 45, 190), left = next(-1, 45, 190);
-        if (right >= 0 && left >= 0 && !Moves.strong(right) && !Moves.strong(left) && !Moves.solid(px, py - 100)) {
-            Prompts.offer("Two at once", Prompts.FINISH);
-            if (Buttons.finisher) begin(TWO, facing, right, left);
-            return;
+        if (Skills.has(Skills.TWO) && right >= 0 && left >= 0 && !Moves.strong(right) && !Moves.strong(left) && !Moves.solid(px, py - 100)) {
+            Prompts.offer("Two at once", Prompts.UP, Prompts.SPECIAL);
+            if (up && Buttons.special) begin(TWO, facing, right, left);
+            if (up) return;
         }
+        if (up || !Skills.has(Skills.YANK)) return;
         int i = next(facing, 45, 185);
         if (i < 0) return;
         Prompts.offer("Web yank", Prompts.FINISH);
+        if (Buttons.finisher && Roles.of(i) == Roles.BIG) {                                  // he does not come: he pulls, and hits
+            Buttons.used();
+            rest = 1500;
+            Alarm.say(i, "Come here!");
+            Moves.knock(50, Moves.placeX(i));
+            return;
+        }
         if (Buttons.finisher) begin(YANK, facing, i, -1);
     }
 
@@ -175,11 +191,57 @@ final class Gentle {
                 up[0] = strong ? 0 : 15 * Math.sin(Math.PI * Math.max(0, Math.min(1, (time - 160) / 460.0)));
                 lies(0, strong ? 0 : time < 160 ? 0 : time < 300 ? 1 : time < 620 ? 2 : 3);
                 if (strong) { if (time >= 620 && was < 620) loose(0, side, 20, false); break; }
+                if (time > 150 && time < 600 && who[0] >= 0 && Skills.has(Skills.YANK_KICK)) {      // hands, not web: he kicks him up as he comes
+                    Prompts.offer("Kick him up", Prompts.ACTION);
+                    if (Buttons.hands()) {
+                        Buttons.handsUsed();
+                        int ex = (int) at[0], way = at[0] >= x ? 1 : -1;
+                        kickTo = 0;
+                        if (Input.upHeld()) { for (int h = 70; h <= 130; h += 6) if (Moves.solid(ex, floor - h)) { kickTo = 1; kickAt = floor - h + 6; break; } }
+                        else if (Moves.way() == way) for (int d = 24; d <= 120; d += 6) if (Moves.solid(ex + way * d, floor - 26)) { kickTo = 2; kickAt = ex + way * (d - 8); break; }
+                        move = KICKUP;
+                        side = way;
+                        time = 0;
+                        y = floor;
+                        kickFrom = at[0];
+                        kickHigh = up[0];
+                        until = kickTo == 0 ? 780 : 600;
+                        Fury.face(way);
+                        Game.run("g", 9);
+                        Game.run("x", 120);
+                        break;
+                    }
+                }
                 y = floor - 58 * Math.sin(Math.PI * Math.max(0, Math.min(1, (time - 310) / 400.0)));
                 if (was < 620 && time >= 620) { Game.run("g", 9); Moves.dust((int) at[0], floor); }
                 if (was < 720 && time >= 720) { Fury.face(end[0] < x ? -1 : 1); Game.run("g", 7); }
                 if (was < 1060 && time >= 1060) loose(0, -side, LIGHT, true);
                 break;
+            case KICKUP: {
+                y = floor;
+                int i = who[0] < 0 ? -1 : Troopers.find(who[0]);
+                if (i < 0) break;
+                if (kickTo == 0) {                                                          // up and over backwards, down flat, and the web over him
+                    double p = Math.min(1, time / 430.0);
+                    at[0] = kickFrom + side * 26 * p;
+                    up[0] = kickHigh * (1 - p) + 52 * Math.sin(Math.PI * p);
+                    lies(0, p < .25 ? 1 : p < .7 ? 2 : 3);
+                    if (was < 430 && time >= 430) { Game.run("g", 9); Moves.dust((int) at[0], floor); }
+                    if (was < 480 && time >= 480) Game.run("g", 7);
+                    if (was < 660 && time >= 660) loose(0, side, LIGHT + 10, true);
+                    break;
+                }
+                double p = Combos.soft(Math.min(1, time / 300.0));
+                if (kickTo == 1) { up[0] = kickHigh + (floor - kickAt - 50 - kickHigh) * p; at[0] = kickFrom + side * 10 * p; }
+                else { at[0] = kickFrom + (kickAt - kickFrom) * p; up[0] = kickHigh * (1 - p) + 22 * Math.sin(Math.PI * p * .6); }
+                lies(0, kickTo == 1 ? 2 : 1);
+                if (time >= 300) {
+                    who[0] = -1;
+                    Game.run("x", 140);
+                    if (kickTo == 1) Moves.hangUp(i, kickAt, (int) at[0]); else Moves.webToWall(i, (int) at[0], floor, kickAt + side * 8, side);
+                }
+                break;
+            }
             case TWO: {
                 y = floor - high * Math.sin(Math.PI * Math.max(0, Math.min(1, (time - 100) / 820.0)));
                 if (was < 260 && time >= 260) Game.run("g", 8);
@@ -280,6 +342,15 @@ final class Gentle {
                 int way = end[0] < x ? -1 : 1;
                 covers(g, 0, left, top, Body.grown(time - 720, 90, 90, 3));
                 Body.balls(g, px, feet, way, Math.max(0, time - 720), ex, ground - 10, 90, 90, 3);
+                break;
+            }
+            case KICKUP: {
+                // the foot goes up under him; then, one knee down, the web after him
+                if (time < 200) Sprite.stands(g, Sprite.HIM, time < 80 ? 190 : 189, px, feet, side);
+                else Sprite.stands(g, Sprite.HIM, time < 250 ? 105 : time < 300 ? 106 : 107, px, feet, side);
+                double tx = ex, ty = ground - up[0] - 24;
+                if (time > 220 && time < until - 80 && (who[0] >= 0 || kickTo != 0)) Webs.shot(g, (int) px + side * 26, (int) feet - 22, (int) tx, (int) ty, (time - 220) / 120.0);
+                if (kickTo == 0) covers(g, 0, left, top, Math.max(0, (time - 480) / 180.0));
                 break;
             }
             case TWO: {

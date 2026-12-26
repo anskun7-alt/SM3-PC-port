@@ -172,6 +172,22 @@ public class Graphics {
         q.dispose();
     }
 
+    /** The same, mirrored left to right, or upside down, in its place. */
+    public void hang(BufferedImage picture, double x, double y, double wide, double high, double turn, boolean mirrored, boolean over) {
+        tiles = 0;
+        Graphics2D q = (Graphics2D) g.create();
+        q.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        q.translate(x, y);
+        q.rotate(turn);
+        q.translate(mirrored ? wide / 2 : -wide / 2, over ? high : 0);
+        q.scale((mirrored ? -wide : wide) / picture.getWidth(), (over ? -high : high) / picture.getHeight());
+        q.drawImage(picture, 0, 0, null);
+        q.dispose();
+    }
+
+    /** Is this the game's screen, not a picture beside it? */
+    public boolean onScreen() { return screen; }
+
     /** A copy of a piece of the picture as it is now (place and size in game pixels), to be put down elsewhere; null = there is none. */
     public BufferedImage take(int x, int y, int wide, int high) {
         if (target == null || x < 0 || y < 0 || (x + wide) * scale > target.getWidth() || (y + high) * scale > target.getHeight()) return null;

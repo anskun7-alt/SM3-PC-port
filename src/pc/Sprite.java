@@ -16,6 +16,9 @@ final class Sprite {
     static final int HIM = 13312, GOBLIN = 12288;                                            // the game's numbers of their lists
     private static final int BOX = 190, CLOCK = 905;
 
+    static int drawn, last;                                                                  // the same for his whole pictures: for the checks
+    static double atX, atY, turned;
+
     private static final class One { BufferedImage p, pale; double w, h, midX, midY; }         // the middle of it, from his feet
 
     private static final Map<Integer, One> all = new HashMap<>();
@@ -53,17 +56,49 @@ final class Sprite {
     }
 
     /** With his middle there, turned around it. */
-    static void at(Graphics g, int set, int number, double x, double y, int side, double turn) { put(g, one(g, set, number, side), x, y, turn, false); }
+    static void at(Graphics g, int set, int number, double x, double y, int side, double turn) {
+        if (set == HIM && g.onScreen()) { One o = one(g, set, number, side); if (Glide.whole(g, number, o.midX, o.midY, x, y, side, turn)) return; }
+        if (set == HIM) { drawn++; last = number; atX = x; atY = y; turned = turn; }
+        One o = one(g, set, number, side), b = set == GOBLIN ? between(g, number, side) : null;
+        if (b != null) { double mx = b.midX - o.midX, my = b.midY - o.midY, c = Math.cos(turn), s = Math.sin(turn); put(g, b, x + mx * c - my * s, y + mx * s + my * c, turn, false); }
+        else put(g, o, x, y, turn, false);
+    }
+
+    /** The Goblin on the way from his last picture to this one; null = he is there. */
+    private static One between(Graphics g, int number, int side) {
+        if (number == GLIDER) return null;
+        try {
+            if (!Others.goblin(set(GOBLIN), number, side, g)) return null;
+            One o = new One();
+            o.p = g.render(BOX, BOX, on -> Others.goblin(on, BOX / 2, BOX * 2 / 3));
+            o.w = o.h = BOX;
+            o.midY = BOX / 2 - BOX * 2 / 3;
+            return o;
+        } catch (ReflectiveOperationException | RuntimeException e) { return null; }
+    }
+    private static final int GLIDER = 45;                                                  // alone, without him
+
+    private static int set(int which) throws ReflectiveOperationException { return Moves.clock()[(CLOCK + (which == HIM ? 0 : 1)) * 8]; }
 
     /** The same, pale: where he was a moment ago. */
-    static void ghost(Graphics g, int set, int number, double x, double y, int side, double turn) { put(g, one(g, set, number, side), x, y, turn, true); }
+    static void ghost(Graphics g, int set, int number, double x, double y, int side, double turn) {
+        if (set == HIM) return;                                                            // not of him: it looked as if there were two of him
+        put(g, one(g, set, number, side), x, y, turn, true);
+    }
 
     /** On his feet there, as the game itself would show him. */
-    static void stands(Graphics g, int set, int number, double x, double feet, int side) { One o = one(g, set, number, side); put(g, o, x + o.midX, feet + o.midY, 0, false); }
+    static void stands(Graphics g, int set, int number, double x, double feet, int side) {
+        One o = one(g, set, number, side);
+        if (set == HIM && Glide.whole(g, number, o.midX, o.midY, x + o.midX, feet + o.midY, side, 0)) return;
+        if (set == HIM) { drawn++; last = number; atX = x; atY = feet; }
+        One b = set == GOBLIN ? between(g, number, side) : null;
+        if (b != null) o = b;
+        put(g, o, x + o.midX, feet + o.midY, 0, false); }
 
     /** On his feet there, and then turned around a place so far from his feet: a glider that tips under him. */
     static void about(Graphics g, int set, int number, double x, double feet, int side, double turn, double fromX, double fromY) {
-        One o = one(g, set, number, side);
+        One o = one(g, set, number, side), b = set == GOBLIN ? between(g, number, side) : null;
+        if (b != null) o = b;
         double mx = o.midX - fromX, my = o.midY - fromY, c = Math.cos(turn), s = Math.sin(turn);
         put(g, o, x + fromX + mx * c - my * s, feet + fromY + mx * s + my * c, turn, false);
     }

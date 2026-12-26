@@ -17,7 +17,7 @@ import javax.microedition.lcdui.Graphics;
 final class Air {
     private Air() { }
 
-    private static final int NONE = 0, PUNCH = 1, KICK = 2, LEAP = 3;
+    private static final int NONE = 0, PUNCH = 1, KICK = 2, LEAP = 3, WEB = 4;
     private static final int WIND = 70, OUT = 250, KICK_WIND = 55, KICK_OUT = 285, STOP = 60, REACH = 50, FALLS = 19, LANDS = 6;
     private static final double HEAVY = 1150, FASTEST = 492;                                // how fast a fall grows, and the game's own speed, in game pixels a second
     private static int move = NONE, time, side, stop, from, to, high;
@@ -31,8 +31,8 @@ final class Air {
     private static short[] health;
 
     static boolean busy() { return move != NONE; }
-    static boolean drawing() { return !marks.isEmpty(); }
-    static void afresh() { clear(); marks.clear(); struck.clear(); }
+    static boolean drawing() { return !marks.isEmpty() || move == WEB || loose < LOOSE; }
+    static void afresh() { clear(); marks.clear(); struck.clear(); loose = LOOSE; }
     static void clear() { move = NONE; falling = -1; }
 
     // ---- the fall -------------------------------------------------------------------------------------
@@ -64,13 +64,14 @@ final class Air {
     static void old(int ms) {
         for (int[] m : marks) m[2] += ms;
         marks.removeIf(m -> m[2] > 110);
+        if (loose < LOOSE) loose += ms;
     }
 
     static void step(int ms, boolean free) throws ReflectiveOperationException {
         hands();
         forget();
         dives();
-        if (move != NONE) { if (move == LEAP) leap(ms); else fly(ms); return; }
+        if (move != NONE) { if (move == LEAP) leap(ms); else if (move == WEB) throwsWeb(ms); else fly(ms); return; }
         if (!free || !Buttons.hands() || !Art.ready() || Game.num("ak", 0) == 1 || Game.flag("R", false) || Game.flag("al", false) || Game.flag("X", false)) return;
         int now = Game.num("aX", 0);
         if (now == 8 || now == 10 || now == 11 || now == 16 || now == FALLS) begin();
@@ -203,6 +204,147 @@ final class Air {
         was = 0;
     }
 
+    // ---- the web out of the air -------------------------------------------------------------------------
+
+    private static final int DRAWS = 75, HOLDS = 80, OPENS = 170, LOOSE = 150;
+    private static int webbed, thrownAt, flight, loose = LOOSE;                             // whom (his clock, -1 = nobody), when the web left his hand, how long it is on its way; since when he has let go of it
+    private static boolean stuck;
+    private static double toX, toY, handX, handY;
+
+    /**
+     * D in the air. The phone stopped him dead up there, in one picture that looked past everybody, and a ball flew off by itself.
+     * Now he flies on: the arm goes back, his body turns into the throw, the web shoots from his hand right at the enemy, goes
+     * tight when it sticks, and he lets go of it and falls on. False = too close to the floor, he throws it from there.
+     */
+    static boolean web(boolean right) throws ReflectiveOperationException {
+        gone = false;
+        x = Game.num("bb", 0);
+        y = Game.num("bc", 0);
+        if (speedY >= 0 && floor(y - 1, y + 20) > 0) return false;
+        side = right ? 1 : -1;
+        int enemy = whom(side);
+        if (enemy >= 0 && Math.abs(Moves.placeX(enemy) - x) > 10) side = Moves.placeX(enemy) > x ? 1 : -1;
+        webbed = enemy < 0 ? -1 : Moves.clockOf(enemy);
+        if (enemy >= 0) { toX = Moves.placeX(enemy); toY = Moves.placeY(enemy) - 25; }
+        else { toX = Body.inside(x, y - 30, x + side * 210, 4); toY = y - 38 + Math.abs(toX - x) * .3; }
+        Fury.face(side);
+        vx = Math.max(-240, Math.min(240, speedX));
+        vy = Math.max(-260, Math.min(200, speedY));
+        if (enemy >= 0 && side * vx > 0) vx *= Math.max(.3, Math.min(1, side * (toX - x) / 110));      // right below him: he does not fly past him with the web in his hand
+        move = WEB;
+        time = stop = 0;
+        thrownAt = -1;
+        stuck = false;
+        held();
+        throwsWeb(0);
+        return true;
+    }
+
+    /** Whom he means: the nearest one he can see from up there, also right below him or just gone by; one behind him only when nobody is in front, and never against the arrow that is held. */
+    private static int whom(int facing) throws ReflectiveOperationException {
+        int best = -1, left = Game.num("ac", 0), top = Game.num("ad", 0), held = Moves.way();
+        double least = 1 << 20;
+        for (int i = 0; i < Moves.people(); i++) {
+            int ex = Moves.placeX(i), ey = Moves.placeY(i), dx = ex - (int) x, dy = ey - (int) y;
+            if (!Moves.canWeb(i) || ex < left || ex > left + javax.microedition.lcdui.Window.width() || ey < top || ey - 40 > top + 416) continue;
+            if (held != 0 && held * dx < -24 || -dy > Math.max(30, Math.abs(dx) * 8 / 10) || !Moves.line((int) x, (int) y, ex, ey)) continue;
+            double cost = Math.abs(dx) + Math.abs(dy) * .3 + (facing * dx < -60 ? 400 : 0);
+            if (cost < least) { least = cost; best = i; }
+        }
+        return best;
+    }
+
+    private static void throwsWeb(int ms) throws ReflectiveOperationException {
+        time += ms;
+        if (Game.ask("h", false)) { lets(); move = NONE; return; }                          // he was hit
+        Body.hold();
+        vy = Math.min(FASTEST, vy + HEAVY * .5 * ms / 1000);                                // a little lighter than a fall, never still
+        double nx = x + vx * ms / 1000, ny = y + vy * ms / 1000;
+        int ahead = (int) nx + (vx > 0 ? 18 : -18);
+        if (Moves.solid(ahead, (int) y - 14) || Moves.solid(ahead, (int) y - 34) || ahead < Game.num("au", 0) - 20 || ahead > Game.num("av", 1 << 20) + 20) { nx = x; vx = 0; }
+        if (vy < 0 && Moves.solid((int) nx, (int) ny - 52)) { ny = y; vy = 0; }
+        int floor = vy > 0 ? floor(y, ny) : -1, enemy = webbed < 0 ? -1 : Troopers.find(webbed);
+        if (enemy >= 0 && !stuck) { toX = Moves.placeX(enemy); toY = Moves.placeY(enemy) - 25; }
+        x = nx;
+        y = floor > 0 ? floor : ny;
+        Moves.place((int) Math.round(x), (int) Math.round(y));
+        if (thrownAt < 0 && time >= DRAWS) {
+            thrownAt = time;
+            flight = (int) Math.max(45, Math.min(150, Math.hypot(toX - x, toY - y + 38) * .62));
+            Game.run("g", 7);
+            vx -= side * 22;                                                                // the throw pushes him back a little
+        }
+        if (thrownAt >= 0 && !stuck && (time - thrownAt >= flight || floor > 0)) {
+            stuck = true;
+            if (enemy >= 0 && Moves.canWeb(enemy)) {
+                Game.run("e", enemy, 17);
+                Game.run("g", 9);
+                Moves.noWeb();
+            }
+        }
+        if (floor > 0) {
+            lets();
+            move = NONE;
+            Game.run("l", LANDS);
+            Game.setNum("bk", 0);
+            return;
+        }
+        if (!stuck) return;
+        int since = time - thrownAt - flight;
+        if (since >= HOLDS) lets();
+        if (Input.jumpWaits()) { Input.jumpPressed(); lets(); move = NONE; Flow.swings((int) x, (int) y, Moves.way() != 0 ? Moves.way() : side); return; }
+        if (since < HOLDS + OPENS && !Buttons.dodge && !Buttons.hands()) return;            // the next move does not wait
+        lets();
+        move = NONE;
+        Game.run("l", FALLS);
+        Game.setNum("bk", FALLS);
+        speedX = vx;
+        speedY = Math.max(0, vy);
+        was = 0;
+    }
+
+    /** He lets go of the web: its end flies after it. */
+    private static void lets() { if (thrownAt >= 0 && loose >= LOOSE && !gone) { loose = 0; gone = true; } if (move == NONE) gone = false; }
+    private static boolean gone;
+
+    private static final double[] TUCKS = {0, 0, -23,   10, 16, 20, 8,      14, -30,  -12, -34,    10, -9,   -7, -6,   -1, -1, 1, 1,   5, 3, .95},
+            BACK = {0,                        -1, -22,  -8, -15, -20, 6,    -15, -50,  17, -43,    11, -12,  -9, -7,   1, -1, 1, 1,    5.5, 3, .95},
+            OUTS = {0,                        1, -23,   14, 24, 32, 12,     0, 0,     -17, -37,    9, -5,   -17, -8,   -1, 1, 1, 1,    4, 2.6, .9},
+            HANGS = {0,                       0, -25,   0, 0, 0, 4,         17, -60,  -16, -60,    4, 1,    -11, -13,  1, -1, 1, 1,    6, 3.2, 1};
+
+    private static double soft(double p) { p = Math.max(0, Math.min(1, p)); return p * p * (3 - 2 * p); }
+
+    private static double[] figure() {
+        double[] out = OUTS.clone();
+        double dx = Math.max(6, side * (toX - x)), dy = toY - y + 38, down = Math.max(-1, Math.min(1, dy / Math.hypot(dx, dy)));
+        for (int i = Puppet.BELLY; i <= Puppet.HEAD; i++) out[i] += down * (i == Puppet.HEAD ? 26 : 8 + 7 * (i - Puppet.BELLY));      // he bends after the throw, up or down
+        double[] s = Puppet.shoulder(out);
+        double ax = Math.max(-9, side * (toX - x) - s[0]), ay = toY - y - s[1], far = Math.hypot(ax, ay), long_ = 24;
+        if (stuck) long_ = 24 - 6 * soft((time - thrownAt - flight) / (double) HOLDS);     // the web is tight: he gives it a short pull
+        out[Puppet.HAND_X] = s[0] + ax / far * long_;
+        out[Puppet.HAND_Y] = s[1] + ay / far * long_;
+        if (thrownAt < 0) return Combos.mix(TUCKS, BACK, soft(time / (double) DRAWS));
+        int since = time - thrownAt;
+        if (since < 45) return Combos.mix(BACK, out, 1 - Math.pow(1 - since / 45.0, 2));    // the arm whips out
+        return stuck && since > flight + HOLDS ? Combos.mix(out, HANGS, soft((since - flight - HOLDS) / (double) OPENS)) : out;
+    }
+
+    private static void drawWeb(Graphics g, int left, int top) {
+        if (move == WEB) {
+            double[] v = figure(), h = Puppet.hand(v);
+            Puppet.draw(g, v, x - left, y - top, side, 229, 116, true, true);
+            handX = x + side * h[0];
+            handY = y + h[1];
+            if (thrownAt >= 0 && !gone) Webs.shot(g, (int) handX - left, (int) handY - top, (int) toX - left, (int) toY - top, (time - thrownAt + 12) / (double) flight);
+        }
+        if (loose < LOOSE) {                                                                // the loose end sinks and is gone
+            double p = loose / (double) LOOSE, q = p * p * .3 + p * .7, sag = 14 * p;
+            double fx = handX + (toX - handX) * q, fy = handY + (toY - handY) * q + sag, mx = (fx + toX) / 2, my = (fy + toY) / 2 + sag * .8;
+            Webs.string(g, (int) fx - left, (int) fy - top, (int) mx - left, (int) my - top);
+            Webs.string(g, (int) mx - left, (int) my - top, (int) toX - left, (int) toY - top);
+        }
+    }
+
     /** Floor he falls onto between two heights, or -1. */
     private static int floor(double from, double to) throws ReflectiveOperationException {
         for (int row = ((int) Math.ceil(from / 22)) * 22; row <= to; row += 22)
@@ -326,6 +468,7 @@ final class Air {
     static void mark(int x, int y) { marks.add(new int[] {x, y, 0}); }
 
     static void draw(Graphics g, int left, int top) {
+        drawWeb(g, left, top);
         for (int[] m : new ArrayList<>(marks)) {
             int t = m[2], px = m[0] - left, py = m[1] - top, in = 2 + t / 12, out = in + 7 - t / 22;
             g.setColor(t < 45 ? 0xFFFFFF : 0xFFE08A);

@@ -173,6 +173,10 @@ final class Buttons {
             there = Moves.ahead(right ? 1 : -1, jumping);
             Game.setFlag("U", right);
         }
+        if (jumping && Options.moves && Art.ready() && !glides(Game.num("bb", 0), right)) {
+            if (!Air.web(right)) web = true;                                   // nearly down: he throws it from the ground
+            return;
+        }
         if (there >= 0 && Moves.far(there) < NEAR) close = there;
         shoot(jumping, right);
     }
@@ -242,9 +246,10 @@ final class Buttons {
     }
 
     /** The Goblin in the air, on the side he shoots to and not too high: the ball goes up to him. */
-    private static boolean glides(int x) throws ReflectiveOperationException {
+    private static boolean glides(int x) throws ReflectiveOperationException { return glides(x, Game.flag("ac", false)); }
+    private static boolean glides(int x, boolean right) throws ReflectiveOperationException {
         if (!Moves.boss() || Game.num("ak", 0) != 3 && Game.num("ak", 0) != 10 || Moves.mood(0) != 2) return false;
         int rest = Moves.placeX(0) - x, up = Moves.placeY(0) - 25 - Game.num("bA", 0);
-        return Math.abs(rest) > 8 && (rest > 0) == Game.flag("ac", false) && Math.abs(rest) < 260 && Math.abs(up) < Math.abs(rest) * 1.3 + 30;
+        return Math.abs(rest) > 8 && (rest > 0) == right && Math.abs(rest) < 260 && Math.abs(up) < Math.abs(rest) * 1.3 + 30;
     }
 }

@@ -131,6 +131,7 @@ final class Body {
 
     /** The figure turned around one of its points (px, py from the feet), which lies at x, y. */
     static void turned(Graphics g, double[] v, double x, double y, double px, double py, int side, double turn, int head, int hand) {
+        if (g.onScreen() && Glide.move(g, 2, 1, Glide.turned(Puppet.rig(g, v, side, head, hand, hand), side * px, py, turn, 0, 0), x, y, turn)) return;
         BufferedImage p = g.render(BOX, BOX, on -> Puppet.draw(on, v, BOX / 2.0 - side * px, BOX / 2.0 - py, side, head, hand, true, true));
         g.hang(p, x + Math.sin(turn) * BOX / 2, y - Math.cos(turn) * BOX / 2, BOX, BOX, turn);
     }

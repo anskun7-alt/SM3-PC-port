@@ -78,6 +78,9 @@ final class Webs {
     static synchronized void wears(Map<Integer, BufferedImage> other) { lent = other; }
 
     /** One of the game's pictures of its web, in the detail the screen is drawn in; null = not there. */
+    /** All his small pictures. */
+    static Object[] his() { return Game.picturesOf("h"); }
+
     static synchronized BufferedImage picture(Graphics g, int which) {
         if (from != Game.canvas() || stamp != Textures.stamp() || scale != g.detail() || suit != Moves.black()) { pictures.clear(); suit = Moves.black(); from = Game.canvas(); stamp = Textures.stamp(); scale = g.detail(); }
         if (lent != null && lent.get(which) != null) return lent.get(which);

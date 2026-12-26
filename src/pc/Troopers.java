@@ -48,7 +48,8 @@ public final class Troopers {
 
     private static java.lang.reflect.Method drawsHim, drawsThem;
     private static Object drawnIn;
-    private static boolean later;
+    private static boolean later, hero;
+    static boolean shows;                                                                  // did the game itself draw him in this picture?
 
     private static void draw(Object canvas, Graphics g, boolean him) {
         try {
@@ -63,7 +64,9 @@ public final class Troopers {
                 }
                 drawnIn = canvas;
             }
-            (him ? drawsHim : drawsThem).invoke(canvas, g);
+            if (him) shows = !Art.gone();
+            hero = him;
+            try { (him ? drawsHim : drawsThem).invoke(canvas, g); } finally { hero = false; }
         } catch (ReflectiveOperationException | RuntimeException e) { Home.log("people: one was not drawn", e); }
     }
 
@@ -213,21 +216,29 @@ public final class Troopers {
     /** The game is about to draw this person (called by the changed routine of the game, see GameLoader). */
     /** The answer is where he is drawn from left to right (see Edge). */
     public static int next(Graphics g, Object[] pieces, int clock, int x, int y, int way) {
-        if (inside) return x;
+        if (inside) return Others.draws(g, pieces, clock, x, y, way) ? -9999 : x;
         Hurl.under(g);                                                                      // what lies in the street is drawn before everyone
         Integer his = dyed.get(clock);
         if (his == null) { int role = Roles.look(clock); if (role != 0) his = role; }
         now = his != null;
         blank = false;
-        if (!now) return clock == 5 ? x + Edge.shift() : x;
+        if (!now) {
+            if (clock != 5) return Others.draws(g, pieces, clock, x, y, way) ? -9999 : x;
+            x += Edge.shift();
+            return hero && Glide.game(g, x, y, way) ? -9999 : x;                             // he is drawn already, between two of his pictures
+        }
         look = his;
         try {
             sheets(pieces);
-            if (look == 0) blank = Launcherman.draw(g, Art.frame(clock), x, y, way);
+            if (look == 0) blank = Launcherman.draw(g, clock, Art.frame(clock), x, y, way);
             else if (look < BARE) large(g, clock, x, y, way);
+            if (!blank && Others.draws(g, pieces, clock, x, y, way)) return -9999;
         } catch (ReflectiveOperationException | RuntimeException e) { now = blank = inside = false; }
         return x;
     }
+
+    /** In whose colours the one is drawn whom the game draws now; -1 = in his own. */
+    static int dye() { return now ? look : -1; }
 
     private static final double LARGE = 1.24;
     private static final int WIDE = 130, HIGH = 112;

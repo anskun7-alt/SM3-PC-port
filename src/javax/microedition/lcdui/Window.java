@@ -26,7 +26,10 @@ public final class Window {
     private static int scale = 1;                 // real pixels for one game pixel (more than 1: enhanced graphics)
     private static BufferedImage back = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
     private static BufferedImage front = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
-    private static BufferedImage enlarged;        // whole-number enlargement, kept between frames
+    // three finished pictures take turns: one is shown, one may still be on its way into the window, one is being
+    // finished. So neither the game nor the window ever waits for the other.
+    private static BufferedImage spare, third, painting;
+    private static final Enlarge enlarge = new Enlarge();
     private static int autoScale = Math.max(1, Math.min(pc.Textures.MOST, Integer.getInteger("sm3.detail", 2)));
     private static JFrame frame;
     private static JPanel panel;
@@ -71,7 +74,7 @@ public final class Window {
             scale = 1;
             back = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
             front = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
-            enlarged = null;
+            spare = third = null;
         }
     }
 
@@ -98,7 +101,7 @@ public final class Window {
                 scale = want;
                 back = new BufferedImage(W * want, H * want, BufferedImage.TYPE_INT_RGB);
                 front = new BufferedImage(W * want, H * want, BufferedImage.TYPE_INT_RGB);
-                enlarged = null;
+                spare = third = null;
             }
             return new Graphics(back.createGraphics(), W, H, scale, back);
         }
@@ -115,24 +118,43 @@ public final class Window {
         }
         // a new move: its web and dust go on a copy, so the game's own picture stays as it drew it
         boolean move = pc.Moves.drawing(), buttons = pc.Prompts.drawing();
-        synchronized (lock) {
-            java.awt.Graphics2D g = front.createGraphics();
-            g.drawImage(back, 0, 0, null);
-            if (move) pc.Moves.draw(new Graphics(g, W, H, scale, front));
+        BufferedImage next = free();
+        Enlarge.copy(back, next);
+        java.awt.Graphics2D g = next.createGraphics();
+        if (move) pc.Moves.draw(new Graphics(g, W, H, scale, next));
+        g.dispose();
+        if (pc.Hud.drawing()) {
+            g = next.createGraphics();
+            pc.Hud.draw(new Graphics(g, W, H, scale, next));
             g.dispose();
-            if (pc.Hud.drawing()) {
-                g = front.createGraphics();
-                pc.Hud.draw(new Graphics(g, W, H, scale, front));
-                g.dispose();
-            }
-            if (buttons) {
-                g = front.createGraphics();
-                pc.Prompts.draw(new Graphics(g, W, H, scale, front));
-                g.dispose();
-            }
+        }
+        if (buttons) {
+            g = next.createGraphics();
+            pc.Prompts.draw(new Graphics(g, W, H, scale, next));
+            g.dispose();
         }
         pc.Prompts.giveBack();
-        if (panel != null) panel.repaint();
+        pc.Moves.drawn();
+        if (pc.Moves.after != null) pc.Moves.after.run();
+        pc.Pace.at(3);
+        pc.GameLoader.beat();                     // the picture is done: it is shown exactly on its sixtieth
+        synchronized (lock) {
+            if (next == spare) spare = front; else third = front;
+            front = next;
+        }
+        showNow();
+        pc.Pace.at(0);
+    }
+
+    /** A picture to finish the next one in: neither the one shown nor the one on its way into the window. */
+    private static BufferedImage free() {
+        synchronized (lock) {
+            int w = back.getWidth(), h = back.getHeight();
+            if (spare == null || spare.getWidth() != w || spare.getHeight() != h) spare = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+            if (spare != painting) return spare;
+            if (third == null || third.getWidth() != w || third.getHeight() != h) third = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+            return third;
+        }
     }
 
     private static volatile String note;
@@ -153,8 +175,9 @@ public final class Window {
 
     /** A short word in the corner of the window (which graphics are showing). */
     static void paintNote(java.awt.Graphics2D g, int pw, int ph) {
-        String say = note;
-        if (say == null || System.currentTimeMillis() > noteUntil) return;
+        String say = System.currentTimeMillis() > noteUntil ? null : note;
+        if (say == null && pc.Pace.shown) say = pc.Pace.line();
+        if (say == null) return;
         int size = Math.max(14, ph / 34);
         g.setFont(new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD, size));
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -197,54 +220,65 @@ public final class Window {
      * Soft: simply smoothed.
      */
     static void paintScaled(java.awt.Graphics2D g, int pw, int ph) {
-        g.setColor(Color.BLACK);
-        g.fillRect(0, 0, pw, ph);
         double fit = Math.min(pw / (double) W, ph / (double) H);
         if (fit <= 0) return;
         if (fit >= 1 && Math.abs(fit - Math.rint(fit)) < 0.01) fit = Math.rint(fit);
         int w = Math.min(pw, (int) Math.round(W * fit)), h = Math.min(ph, (int) Math.round(H * fit));
         int x = (pw - w) / 2, y = (ph - h) / 2;
-        synchronized (lock) {
-            BufferedImage pic = front;
+        BufferedImage pic;
+        synchronized (lock) { pic = painting = front; }
+        try {
             double f = w / (double) pic.getWidth();                 // how much the stored picture grows
             boolean whole = f >= 1 && Math.abs(f - Math.rint(f)) < 0.004;
-            if (!pc.Options.sharp || f < 1 || whole) {
-                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, whole && pc.Options.sharp
-                        ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR
-                        : RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g.drawImage(pic, x, y, w, h, null);
-                return;
-            }
-            int times = (int) Math.ceil(f), ew = pic.getWidth() * times, eh = pic.getHeight() * times;
-            if (enlarged == null || enlarged.getWidth() != ew || enlarged.getHeight() != eh) {
-                enlarged = new BufferedImage(ew, eh, BufferedImage.TYPE_INT_RGB);
-            }
-            java.awt.Graphics2D e = enlarged.createGraphics();
-            e.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                    RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            e.drawImage(pic, 0, 0, ew, eh, null);
-            e.dispose();
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                    RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g.drawImage(enlarged, x, y, w, h, null);
+            int times = !pc.Options.sharp || f < 1 ? 1 : whole ? (int) Math.rint(f) : (int) Math.ceil(f);
+            BufferedImage large = enlarge.to(pic, w, h, times);
+            java.awt.Graphics2D l = large.createGraphics();
+            paintNote(l, w, h);
+            l.dispose();
+            g.drawImage(large, x, y, null);
+            // only what the picture leaves free is black: the picture itself never flickers
+            g.setColor(Color.BLACK);
+            if (y > 0) g.fillRect(0, 0, pw, y);
+            if (y + h < ph) g.fillRect(0, y + h, pw, ph - y - h);
+            if (x > 0) g.fillRect(0, y, x, h);
+            if (x + w < pw) g.fillRect(x + w, y, pw - x - w, h);
+        } finally {
+            synchronized (lock) { painting = null; }
         }
     }
 
+    private static void fill(java.awt.Graphics g0, JPanel panel) {
+            // work in real screen pixels, also when Windows display scaling is 125% / 150%
+            long from = System.nanoTime();
+            java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
+            AffineTransform t = g.getTransform();
+            int pw = (int) Math.round(panel.getWidth() * t.getScaleX());
+            int ph = (int) Math.round(panel.getHeight() * t.getScaleY());
+            g.setTransform(AffineTransform.getTranslateInstance(
+                    t.getTranslateX(), t.getTranslateY()));
+            paintScaled(g, pw, ph);
+            g.dispose();
+            pc.Pace.painted(from);
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean asked = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** The new picture goes straight into the window: Swing's own way makes one more copy of it first, and takes its time. */
+    private static void showNow() {
+        if (panel == null || !asked.compareAndSet(false, true)) return;
+        SwingUtilities.invokeLater(() -> {
+            asked.set(false);
+            java.awt.Graphics g = panel.isShowing() ? panel.getGraphics() : null;
+            if (g == null) return;
+            try { fill(g, panel); } finally { g.dispose(); }
+        });
+    }
+
     public static void open(MIDlet game) throws Exception {
+        pc.Pace.steady();
         SwingUtilities.invokeAndWait(() -> {
             panel = new JPanel() {
-                @Override protected void paintComponent(java.awt.Graphics g0) {
-                    // work in real screen pixels, also when Windows display scaling is 125% / 150%
-                    java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
-                    AffineTransform t = g.getTransform();
-                    int pw = (int) Math.round(getWidth() * t.getScaleX());
-                    int ph = (int) Math.round(getHeight() * t.getScaleY());
-                    g.setTransform(AffineTransform.getTranslateInstance(
-                            t.getTranslateX(), t.getTranslateY()));
-                    paintScaled(g, pw, ph);
-                    paintNote(g, pw, ph);
-                    g.dispose();
-                }
+                @Override protected void paintComponent(java.awt.Graphics g0) { Window.fill(g0, this); }
             };
             panel.setBackground(Color.BLACK);
             panel.setPreferredSize(windowSize(null));
@@ -275,6 +309,7 @@ public final class Window {
                         setFullscreen(!fullscreen);
                         return;
                     }
+                    if (k == KeyEvent.VK_F10) { pc.Pace.shown = !pc.Pace.shown; e.consume(); return; }
                     if (k == KeyEvent.VK_F12) { savePicture(); return; }
                     if (k == KeyEvent.VK_P && e.isControlDown() && e.isAltDown()) { compareGraphics(); return; }
                     if (k == KeyEvent.VK_T && e.isControlDown() && e.isShiftDown()) { pc.Input.secret(); return; }

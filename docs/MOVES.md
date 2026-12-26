@@ -36,7 +36,7 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 
 | Move | Press | What it does | When it works |
 |---|---|---|---|
-| Shoot a web | **D** | A web at the nearest enemy, as far as you can see. Also in the air. |  |
+| Shoot a web | **D** | A web at the nearest enemy, as far as you can see. In the air he throws it on the fly, also straight down; **Jump** right after it: he swings on. |  |
 | Take hold of him | **D**, **D** | He holds a webbed enemy on the web. All the throws below start here. | The enemy is webbed. |
 | Web to the wall | Right + **D** | Two web balls carry him to the wall ahead and keep him there. | You hold him, and a wall is near. |
 | Throw at them | Right + **D** | He flies into the others and knocks them down. | You hold him, and others stand in that direction. |

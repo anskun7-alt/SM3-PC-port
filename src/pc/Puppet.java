@@ -41,6 +41,11 @@ final class Puppet {
         return 2 * before * after / (before + after);
     }
 
+    /** How often he was drawn with joints since the last picture, and how: for the checks. */
+    static int drawn;
+    static double[] pose;
+    static double atX, atY;
+
     private static Graphics g;
     private static double ox, oy;
     private static int side;
@@ -49,6 +54,8 @@ final class Puppet {
     static void draw(Graphics on, double[] v, double x, double feet, int way, int head, int hand, boolean him, boolean arm) { draw(on, v, x, feet, way, head, hand, hand, him, arm); }
     static void draw(Graphics on, double[] v, double x, double feet, int way, int head, int hand, int hand2, boolean him, boolean arm) {
         g = on; ox = x; oy = feet; side = way;
+        if (him && arm && on.onScreen() && Glide.move(on, 2, 0, rig(on, v, way, head, hand, hand2), x, feet, 0)) return;      // he glides into it
+        if (him) { drawn++; pose = v; atX = x; atY = feet; }
         double[] hips = {v[HIPS_X], v[HIPS_Y]}, low = go(hips, v[BELLY], 3.5), belly = go(low, v[WAIST], 3.5), high = go(belly, v[WAIST], 3.5),
                 chest = go(high, v[CHEST], 6), neck = go(chest, v[CHEST], 5), face = go(neck, v[HEAD], 2.8);
         double[] shoulder = go(go(chest, v[CHEST], 1.5), v[CHEST] + 90, v[SHOULDERS]), shoulder2 = go(go(chest, v[CHEST], 1.5), v[CHEST] - 90, v[SHOULDERS]);
@@ -63,6 +70,38 @@ final class Puppet {
             middle(head, face, v[HEAD], 1);
         }
         if (arm) arm(shoulder, v[HAND_X], v[HAND_Y], v[ELBOW], hand);
+    }
+
+    /** The same figure as a skeleton (see Glide). */
+    static Glide.Rig rig(Graphics on, double[] v, int way, int head, int hand, int hand2) {
+        Graphics was = g;
+        g = on;
+        Glide.Rig r = Glide.figure();
+        double[] hips = {v[HIPS_X], v[HIPS_Y]}, low = go(hips, v[BELLY], 3.5), belly = go(low, v[WAIST], 3.5), high = go(belly, v[WAIST], 3.5),
+                chest = go(high, v[CHEST], 6), neck = go(chest, v[CHEST], 5), face = go(neck, v[HEAD], 2.8);
+        double[] root = go(chest, v[CHEST], 1.5), foot = go(hips, v[BELLY], -1);
+        limbArm(r, 1, go(root, v[CHEST] - 90, v[SHOULDERS]), v[HAND2_X], v[HAND2_Y], v[ELBOW2], hand2);
+        limbLeg(r, 3, go(foot, v[BELLY] - 90, v[HIPS]), v[FOOT2_X], v[FOOT2_Y], v[KNEE2], -1);
+        limbLeg(r, 2, go(foot, v[BELLY] + 90, v[HIPS]), v[FOOT_X], v[FOOT_Y], v[KNEE], 1);
+        Glide.body(on, r, 0, PELVIS, hips[0], hips[1], Math.toRadians(v[BELLY]));
+        Glide.body(on, r, 1, BODY, belly[0], belly[1], Math.toRadians(v[WAIST]));
+        Glide.body(on, r, 2, TOP, chest[0], chest[1], Math.toRadians(v[CHEST]));
+        Glide.body(on, r, 3, head, face[0], face[1], Math.toRadians(v[HEAD]));
+        limbArm(r, 0, go(root, v[CHEST] + 90, v[SHOULDERS]), v[HAND_X], v[HAND_Y], v[ELBOW], hand);
+        g = was;
+        return way < 0 ? Glide.mirror(r) : r;
+    }
+
+    private static void limbArm(Glide.Rig r, int limb, double[] from, double x, double y, double bent, int hand) {
+        double[] e = joint(from, x, y, ARM, FOREARM, bent), to = end(from, x, y, ARM + FOREARM);
+        double along = Math.toDegrees(Math.atan2(to[0] - e[0], e[1] - to[1]));
+        Glide.limb(g, r, limb, UPPER, FORE, hand, 0, from, e, to, go(to, along, hand == 121 ? 3 : 1), hand == 121 ? Math.toRadians(along - 90) : 0);
+    }
+
+    private static void limbLeg(Glide.Rig r, int limb, double[] from, double x, double y, double bent, int toe) {
+        double[] k = joint(from, x, y, LEG, LEG, bent), to = end(from, x, y, 2 * LEG);
+        BufferedImage p = Webs.picture(g, SHOE);
+        Glide.limb(g, r, limb, THIGH, SHIN, SHOE, toe > 0 ? 2 : 0, from, k, to, new double[] {to[0] + toe * 1.5, to[1] - .5 + (p == null ? 2 : high(p) / 2)}, 0);
     }
 
     /** The near shoulder in that pose, in the numbers of the pose (he looks right). */

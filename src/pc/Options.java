@@ -23,7 +23,7 @@ public final class Options {
     /** true = the new keys (keys.txt: A punch, S jump ...); false = the keys the game had from the start. */
     public static volatile boolean newKeys = true;
     /** true = 60 pictures a second; false = the game's own pace. */
-    public static volatile boolean smooth = false;
+    public static volatile boolean smooth = true;
     /** true = the waits before an action (jump, web, a raised gun) are a little shorter; false = as on the phone. */
     public static volatile boolean quick = true;
     /** Our own new moves (the ground slam ...); false = only the moves the phone game had. */
@@ -106,7 +106,7 @@ public final class Options {
                 switch (name) {
                     case "screen": wide = !value.equals("original"); break;
                     case "controls": newKeys = value.equals("new"); break;
-                    case "smooth": smooth = on; break;
+                    case "motion": smooth = !value.equals("original"); break;      // (an older file's "smooth = off" was only what every file said, nobody's choice)
                     case "new moves": moves = on; break;
                     case "blood": blood = on; break;
                     case "difficulty": if (has(DIFFICULTIES, value)) difficulty = value; break;
@@ -159,7 +159,7 @@ public final class Options {
         lines.add(line("window", window, "fit, 1280x720, 1600x900, 1920x1080 or 2560x1440"));
         lines.add(line("full screen", onOff(fullScreen), "F11 does the same"));
         lines.add(line("picture", sharp ? "sharp" : "smooth", "sharp = crisp pixels, smooth = softened"));
-        lines.add(line("smooth", onOff(smooth), "on = 60 pictures a second, off = the game's own pace"));
+        lines.add(line("motion", smooth ? "60" : "original", "60 = 60 pictures a second, original = the phone game's own 35 or so"));
         lines.add(line("actions", quick ? "quick" : "original", "quick = jumps, webs and guns start a little sooner, original = as on the phone"));
         lines.add(line("new moves", onOff(moves), "on = the moves added on the PC (ground slam, wall web, ceiling takedown), off = only the game's own"));
         lines.add(line("blood", onOff(blood), "on = a little blood in the black suit, off = none"));

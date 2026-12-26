@@ -23,7 +23,7 @@ final class Launcherman {
     private static int side;
 
     /** The game is about to draw him, showing this picture of its own. True: he is drawn already. */
-    static boolean draw(Graphics on, int picture, int x, int feet, int way) throws ReflectiveOperationException {
+    static boolean draw(Graphics on, int clock, int picture, int x, int feet, int way) throws ReflectiveOperationException {
         if ((way & 1) != 0 || picture >= 84) return false;
         if (made != on.detail() || from != Game.pictures("v")) { made = on.detail(); from = Game.pictures("v"); pictures.clear(); sizes.clear(); }
         g = on; ox = x; oy = feet; side = (way & 2) != 0 ? -1 : 1;
@@ -32,11 +32,13 @@ final class Launcherman {
         double phase = walks ? picture % 10 / 10.0 * Math.PI * 2 : 0, step = walks ? Math.sin(phase) : 0, breath = walks ? Math.abs(Math.cos(phase)) : 0;
         double swing = blow ? Math.min(1, (picture - 64) / 12.0) : 0, hips = kneels ? -22 : -33 - breath, lean = kneels ? 4 : aims ? 5 : blow ? -8 + 26 * swing : 2;
         double tilt = blow ? -1.1 + 1.5 * swing : aims || kneels ? 0 : -.42;               // carried with the mouth up
-        double[] hip = {0, hips}, chest = go(hip, lean, 10), neck = go(hip, lean, 19), head = {neck[0] + (aims || kneels ? 2 : 0), neck[1] - 4}, shoulder = go(hip, lean, 15);
+        double[] e = eased(clock, new double[] {hips, lean, tilt, -10 - step * 9, walks ? -5 * Math.max(0, -Math.cos(phase)) : 0, 10 + step * 9, walks ? -5 * Math.max(0, Math.cos(phase)) : 0, kneels ? 1 : 0, aims || kneels ? 2 : 0});
+        hips = e[0]; lean = e[1]; tilt = e[2];
+        double[] hip = {0, hips}, chest = go(hip, lean, 10), neck = go(hip, lean, 19), head = {neck[0] + e[8], neck[1] - 4}, shoulder = go(hip, lean, 15);
         double hx = shoulder[0] + 1, hy = shoulder[1] - 3, c = Math.cos(tilt), s = Math.sin(tilt);
         arm(new double[] {shoulder[0] + 2, shoulder[1] + 1}, hx + c * 19, hy + s * 19 + 3);                 // the far arm, in front
-        if (kneels) { leg(hip, -13, -1, new double[] {-11, -9}); leg(hip, 13, 0, new double[] {14, -17}); }
-        else { leg(hip, -10 - step * 9, walks ? -5 * Math.max(0, -Math.cos(phase)) : 0, null); leg(hip, 10 + step * 9, walks ? -5 * Math.max(0, Math.cos(phase)) : 0, null); }
+        if (e[7] > .5) { leg(hip, -13, -1, new double[] {-11, -9}); leg(hip, 13, 0, new double[] {14, -17}); }
+        else { leg(hip, e[3], e[4], null); leg(hip, e[5], e[6], null); }
         middle(PELVIS, new double[] {hip[0], hip[1] - 1}, 0);
         middle(BODY, chest, lean);
         double t = side * tilt;
@@ -45,6 +47,21 @@ final class Launcherman {
         arm(new double[] {shoulder[0] - 2, shoulder[1] + 2}, hx + c * 7 + s * 3, hy + s * 7 + c * 5);         // the near one, at the grip
         g.setColor(colour);
         return true;
+    }
+
+    private static final Map<Integer, double[]> last = new HashMap<>();
+
+    /** Not from one posture to the next in one go: he moves there (the last number: when that was). */
+    private static double[] eased(int clock, double[] to) {
+        double[] was = last.get(clock), v = java.util.Arrays.copyOf(to, to.length + 1);
+        int now = Others.now();
+        v[to.length] = now;
+        if (was != null && now - was[to.length] >= 0 && now - was[to.length] < 400) {
+            double part = 1 - Math.exp(-(now - was[to.length]) / 38.0);
+            for (int i = 0; i < to.length; i++) v[i] = was[i] + (to[i] - was[i]) * part;
+        }
+        last.put(clock, v);
+        return v;
     }
 
     private static double[] go(double[] from, double turn, double far) { double t = Math.toRadians(turn); return new double[] {from[0] + Math.sin(t) * far, from[1] - Math.cos(t) * far}; }

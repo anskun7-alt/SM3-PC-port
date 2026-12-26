@@ -446,12 +446,27 @@ public final class GameLoader extends ClassLoader {
     /** Every pause of the game's loop comes here (see patchSleep). */
     public static void sleep(long ms) throws InterruptedException {
         if (ms == 20) { Tester.step(); Prompts.giveBack(); Body.before(); Moves.step(); Body.after(); Prompts.step(); Fixes.step(); }   // once in every picture, after the game has moved everything
+        Pace.at(1);
         boolean smooth = Options.smooth;
         shortestFrame(smooth ? 10 : 20);
         if (!smooth || ms != 20) {                 // 20 = the fixed pause in every picture
             Thread.sleep(ms);
             return;
         }
+        Pace.at(2);
+        if (beaten) beaten = false; else pause();  // the wait comes when the picture is done (beat); here only when none was drawn
+    }
+
+    private static boolean beaten;
+
+    /** A picture is done: with smooth motion it waits here for its sixtieth of a second, so they come evenly, however long each took to draw. */
+    public static void beat() {
+        if (!Options.smooth) return;
+        beaten = true;
+        try { pause(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    private static void pause() throws InterruptedException {
         long now = System.nanoTime();
         if (nextFrame > now + FRAME || nextFrame < now - 4 * FRAME) nextFrame = now;   // first one, or far behind
         nextFrame += FRAME;

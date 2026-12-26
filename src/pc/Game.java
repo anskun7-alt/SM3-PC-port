@@ -221,6 +221,11 @@ public final class Game {
         }
     }
 
+    /** The same picture, given itself. */
+    static void piece(Graphics g, Object one, int x, int y, int way) { call(one.getClass(), one, "a", new Class<?>[] {Graphics.class, int.class, int.class, int.class}, g, x, y, way); }
+
+    static Object[] picturesOf(String name) { try { return pictures(name); } catch (ReflectiveOperationException e) { return null; } }
+
     /** Where a small picture lies from the point it is put at, and how wide and high it is. */
     static int[] measure(Object picture) throws ReflectiveOperationException {
         Class<?> k = picture.getClass();

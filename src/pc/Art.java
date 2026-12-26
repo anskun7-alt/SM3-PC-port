@@ -125,6 +125,40 @@ final class Art {
         return ((int[][]) fB.get(canvas))[s][(((int[][]) fA.get(canvas))[s][clock[at + 1]] >>> 16) + clock[at + 7]] >>> 22;
     }
 
+    /** For the pictures in between (see Glide). His list of pictures. */
+    static int his() throws ReflectiveOperationException { return set(13312); }
+
+    /** Is that the animation in which any picture can be held? Then nothing follows. */
+    static boolean shows(int animation) { return animation == show; }
+
+    /** What one picture of a list is made of; null = nothing. */
+    static int[][] pieces(int s, int n) throws ReflectiveOperationException {
+        if (fC == null || canvas == null) return null;
+        int[][] all = (int[][]) fC.get(canvas), places = (int[][]) fD.get(canvas);
+        if (s < 0 || s >= all.length || all[s] == null) return null;
+        int[] list = all[s] == empty ? whole : all[s];
+        if (n < 0 || n >= list.length || (list[n] & 255) == 0) return null;
+        int[][] out = new int[list[n] & 255][];
+        for (int i = 0; i < out.length; i++) { int w = places[s][(list[n] >>> 16) + i]; out[i] = new int[] {w >>> 22, w << 10 >> 22, w << 20 >> 22, w & 3}; }
+        return out;
+    }
+
+    /** How long that step of his animation lasts. */
+    static int lasts(int who, int step) throws ReflectiveOperationException {
+        short[] c = Moves.clock();
+        int at = who * 8, s = c[at], first = ((int[][]) fA.get(canvas))[s][c[at + 1]] >>> 16;
+        return ((char[][]) fT.get(canvas))[s][((byte[][]) fK.get(canvas))[s][first + step] & 63];
+    }
+
+    /** The number of the picture that comes after this one, -1 = none is known. */
+    static int after(int who) throws ReflectiveOperationException {
+        short[] c = Moves.clock();
+        int at = who * 8, s = c[at], a = ((int[][]) fA.get(canvas))[s][c[at + 1]], many = a & 1023, step = c[at + 2] + 1;
+        if (c[at + 2] != c[at + 7] || c[at + 3] == 0) return -1;
+        if (step >= many) { if (c[at + 3] == 1) return -1; step = 0; }
+        return ((int[][]) fB.get(canvas))[s][(a >>> 16) + step] >>> 22;
+    }
+
     /** What the picture someone shows now is made of: the small pictures, where each is put from his feet, and how it is turned over. */
     static int[][] parts(int who) throws ReflectiveOperationException {
         int s = Moves.clock()[who * 8], n = frame(who), v = ((int[][]) fC.get(canvas))[s][n];

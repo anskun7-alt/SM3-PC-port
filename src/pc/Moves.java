@@ -79,6 +79,7 @@ public final class Moves {
             if (tiles.get(null) == null || enemyX.get(null) == null || enemyY.get(null) == null || enemyHealth.get(null) == null) { forget(); return; }   // between two levels
             int ms = took.getInt(canvas);
             Art.step(Options.moves);
+            Glide.time(ms);
             Buttons.begin(ms);
             Blood.step(ms, round(), (short[]) enemyX.get(null), (short[]) enemyY.get(null), (short[]) enemyHealth.get(null),
                     enemies.getInt(null), Game.flag("E", false) ? 1 : 0, !busy() && smashing < 0);
@@ -2188,6 +2189,12 @@ public final class Moves {
     }
 
     /** Drawn over the finished picture: the web to the ground, and the dust that runs along the floor. */
+    /** Called after every picture, by the checks only. */
+    public static Runnable after;
+
+    /** The picture is finished. */
+    public static void drawn() { Glide.over(); }
+
     public static void draw(Graphics g) {
         int left = Game.num("ac", 0), top = Game.num("ad", 0);
         g.setClip(0, 0, g.getClipWidth(), g.getClipHeight() - 26);                        // not over the bar at the bottom

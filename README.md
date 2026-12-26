@@ -15,7 +15,7 @@ The project is free and takes no money.
 
 ## Download
 
-Get `SM3-1.7-windows.zip` from the [Releases](../../releases) page, unzip it and start
+Get `SM3-1.8-windows.zip` from the [Releases](../../releases) page, unzip it and start
 `SM3.exe`. Nothing has to be installed.
 
 1. Press **Choose game file...** and pick your own game `.jar`. The choice is remembered.
@@ -33,7 +33,7 @@ without a paid certificate: **More info**, then **Run anyway**.
 **Screen**
 - Wide screen that shows more of the level, not a stretched picture
 - Full screen and a choice of window sizes
-- Smooth motion (60 pictures a second) or the game's own pace
+- 60 pictures a second, and everybody glides from one pose to the next. Or the game's own pace
 
 **Controls**
 - Keyboard keys you can change
@@ -43,6 +43,8 @@ without a paid certificate: **More info**, then **Run anyway**.
 
 **Game**
 - Every setting is inside the game's own menus, in its own lettering and six languages
+- Three ways to play: the original game, the original with your own pictures, or everything new
+- Easy, Normal and Hard
 - Music and effects volume
 - A short health bar with the score, the enemies beaten and the time beside it
 - Your own, more detailed pictures, if you have or make them (see `textures/READ ME.txt`)
@@ -55,16 +57,18 @@ The phone game never had these. Each one is taught once, in the game, the first 
 used. Settings > Display > New moves switches them off. The whole list is in
 [docs/MOVES.md](docs/MOVES.md) and in the game under **Moves**.
 
-Hands, webs and takedowns have their own buttons: A, D and E. Near an enemy the game shows which
+Most of them are bought with skill points in the pause menu, under **Moves and skills**.
+Hands, webs, takedowns, dodges and special moves have their own buttons: A, D, E, W and Q. Near an enemy the game shows which
 moves can be done now, with the buttons.
 
 | | |
 |---|---|
-| Combos | Spider sting, flip kick, maximum spider, swing a webbed enemy or a thing around; they work with nobody near too |
+| Dodges | Rolls, flips and spins on W, in the air and on the ground |
+| Combos | Moves run into one another: spider sting with a swing kick or a bite, flip kick, maximum spider, swing a webbed enemy or a thing around; they work with nobody near too |
 | Send it back | The spider-sense warns of rockets and bombs; D webs them and returns them to the sender. On a wall or a ceiling he leaps clear |
-| Both suits | Suplex (E), leg sweep (Down + E), throw a bench or crate (E beside it), ground slam (in the air, Down + D), web strike (towards him + E), web a big man's feet (Down + D), let yourself down from a ceiling (Down + D) |
-| Red suit: ties them up | Web yank, two at once, the spider-sense counter, over his back, web blast (full WEB bar, Up + E), web up, web to the wall, hang from a street lamp |
-| Black suit: hits hard | Venom spikes (in the air, D and E together), spike burst (Up + E), both with a full SPIKES bar, spikes all around, rage (full bar, Left or Right + E), ground pound, smash and web to the wall, ceiling smash |
+| Both suits | Suplex (E), leg sweep (Down + A), throw a bench or crate (E beside it), ground slam (in the air, Down + D), web strike (towards him + E), web a big man's feet (Down + D), let yourself down from a ceiling (Down + D) |
+| Red suit: ties them up | Web yank, two at once, the spider-sense counter, over his back, web blast (full WEB bar, Q), web up, web to the wall, hang from a street lamp |
+| Black suit: hits hard | Venom spikes (in the air, Q), spike burst (Q), both with a full SPIKES bar, spikes all around, rage (full bar, Right + Q), ground pound, smash and web to the wall, ceiling smash |
 | Keeping it fair | Strong moves need a full bar or cost health, repeated throws are blocked, some men tear the web, witnesses call the others |
 | Gang leaders | Some levels have a leader with his own health bar |
 | Bosses | The Goblin, Sandman and Venom have new moves and weak points, and there is a last fight against all three |
@@ -72,7 +76,7 @@ moves can be done now, with the buttons.
 
 The black suit's moves show a little blood on the ground, never on him.
 Settings > Display > Blood switches it off. The game decides which suit he wears in each level;
-once the story is finished Q changes it at any time.
+once the story is finished, holding Q changes it at any time.
 
 ![The ground slam](docs/screenshots/slam.jpg)
 ![An enemy hanging from a street lamp](docs/screenshots/lamp.jpg)
@@ -112,7 +116,8 @@ Your game file is never changed: the fixes are applied in memory while it runs.
 | A or Enter | punch; OK in menus |
 | D | web and the web moves; in menus the word at the bottom left (Select, Skip, Play) |
 | E | takedowns and the special moves |
-| Q | changes the suit, when the story is finished |
+| W | dodge: rolls, flips and spins |
+| Q | special moves that use a bar; hold it to change the suit, when the story is finished |
 | Esc | pause; Back in menus |
 | F11 | full screen |
 | F12 | save a picture of the screen |
@@ -124,6 +129,9 @@ Your game file is never changed: the fixes are applied in memory while it runs.
 | X (Square) | punch |
 | B (Circle) | web; back in menus |
 | Y (Triangle) | takedown; skip in menus |
+| RB (R1) | dodge |
+| RT (R2) | special moves |
+| LB (L1) | the other suit, when the story is finished |
 | Start (Options) | pause |
 
 Save games are in `Saved Games\SM3` in your Windows user folder, so a newer version keeps them.
@@ -139,7 +147,7 @@ Each version has its own branch: `web-1`, then `web-2`, and so on.
 | `web-3` | 1.4, a red and a black set of moves, new health strip |
 | `web-4` | 1.5, hands, webs and takedowns on their own buttons, combos, rockets, venom moves |
 | `web-5` | 1.6, suplex, web blast, leg sweep, throwing benches and crates, boss fights with new moves, gang leaders, alarms, a price for strong moves |
-| `web-6` | 1.7, red suit moves from the films, new web strike and flips, spin aside in the air, suit change with Q, perch, web on the feet, a Goblin who flies and fights with his hands, a one-minute bomb, defeated enemies stay |
+| `web-6` | 1.8, 60 pictures a second with smooth movements, skill tree, difficulties, dodges, moves that run into one another. Before that 1.7, red suit moves from the films, new web strike and flips, spin aside in the air, suit change with Q, perch, web on the feet, a Goblin who flies and fights with his hands, a one-minute bomb, defeated enemies stay |
 
 ## Building
 

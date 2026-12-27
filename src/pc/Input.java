@@ -277,6 +277,7 @@ public final class Input {
         }
         int side = Moves.throwSide, way = side > 0 ? Keys.RIGHT : side < 0 ? Keys.LEFT : 0;
         if (later != 0 && !Moves.busy() && ((later == Keys.DOWN ? !Moves.holdDown && !Perch.above : way != later) || System.nanoTime() - laterSince > (Perch.above ? 450_000_000L : 170_000_000L))) {
+            if (later == Keys.DOWN) downs++;
             Window.key(later, true);                             // the action button did not follow: the direction alone
             later = 0;
         }
@@ -285,7 +286,7 @@ public final class Input {
             told.remove(b);
             if (b == later) {
                 later = 0;
-                if (!Moves.busy()) Window.key(b, true);          // a short press
+                if (!Moves.busy()) { if (b == Keys.DOWN) downs++; Window.key(b, true); }          // a short press
             }
             Window.key(b, false);
         }
@@ -295,12 +296,17 @@ public final class Input {
             // alone is a blow of the game's own, so it waits a moment for the second button.
             if (way != 0 && b == Keys.ACTION && want.contains(way) && !ownWeb()) { Moves.throwAsked = true; continue; }
             if (way != 0 && b == way && Moves.blowSideways() || b == Keys.DOWN && (Moves.holdDown || Perch.above && letGoSince == 0)) { later = b; laterSince = System.nanoTime(); continue; }
+            if (b == Keys.DOWN) downs++;
             Window.key(b, true);
         }
     }
 
     private static int later;
     private static long laterSince;
+    private static volatile int downs;
+
+    /** How often Down has been pressed so far, as the game was told it (see Fixes.crouch). */
+    static int downs() { return downs; }
 
     /** The directions the player holds down right now, as the game counts them. */
     static int heldBits() {

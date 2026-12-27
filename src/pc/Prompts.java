@@ -53,6 +53,7 @@ public final class Prompts {
         }
         if (mine.isEmpty() && (n == 0 || Input.hintKind().equals("original") || Game.button(null, 0, true, 0, 0) == 0)) {
             rows = List.of();                                                              // the game shows its own
+            scolds(false);
             return;
         }
         if (n > 0) show.add(new Row(java.util.Arrays.copyOf(own, n), false, twice ? "x2" : ""));
@@ -60,10 +61,29 @@ public final class Prompts {
         rows = show;
         hints = h;
         kept = h.clone();
+        boolean more = false;
         if (Game.num("ak", 0) == 1) {                                                      // the first level listens only to buttons it shows
-            for (Row r : mine) for (int b : r.buttons) kept[HINT[b % 5]] = true;
+            for (Row r : mine) for (int b : r.buttons) if (!kept[HINT[b % 5]]) { kept[HINT[b % 5]] = true; more = true; }
         }
+        scolds(more);
         java.util.Arrays.fill(h, false);                                                   // the game draws none itself
+    }
+
+    private static boolean scolding;
+
+    /**
+     * In its first level the game says once "You must successfully perform each move ..." when a button is pressed that it
+     * does not show, and it counts on showing a single one: with the buttons of the new moves lit beside it every press
+     * looked wrong, the right one too, and the talk box took that press away (the throw over the head, of all things).
+     * While more buttons are lit than the game's own, it does not scold; afterwards it may again.
+     */
+    private static void scolds(boolean more) {
+        if (more) {
+            if (Game.flag("ay", false)) { scolding = true; Game.setFlag("ay", false); }
+        } else if (scolding) {
+            scolding = false;
+            if (Game.num("ak", 0) == 1) Game.setFlag("ay", true);
+        }
     }
 
     /** The same buttons do only one thing: the first move that was offered is the one that happens. */

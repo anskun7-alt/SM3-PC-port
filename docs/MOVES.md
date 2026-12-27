@@ -38,10 +38,10 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 |---|---|---|---|
 | Shoot a web | **D** | A web at the nearest enemy, as far as you can see. In the air he throws it on the fly, also straight down; **Jump** right after it: he swings on. |  |
 | Take hold of him | **D**, **D** | He holds a webbed enemy on the web. All the throws below start here. | The enemy is webbed. |
+| Over the head | **D**, **D**, Left | The throw of the first lesson: over your head and onto the ground behind you. Whoever stands there falls too. | You hold him. The direction away from him, alone. |
 | Web to the wall | Right + **D** | Two web balls carry him to the wall ahead and keep him there. | You hold him, and a wall is near. |
 | Throw at them | Right + **D** | He flies into the others and knocks them down. | You hold him, and others stand in that direction. |
-| Yank | Left + **D** | He is pulled past you. | You hold him. Away from him. |
-| Over the head | **D**, **D**, Left | Swings him over your head into the ground. |  |
+| Yank | **D** | He is pulled to you and stands dazed in front of you. | You hold him. No direction. |
 | Swing him round | Down + **D** | Round and round on the web: whoever is near falls. | You hold him, and others are near. |
 | Web his feet | Down + **D** | For the big ones: his feet stick to the ground. Hit him until he tears loose. | A big man or a gang leader. Every blow loosens the web a little. |
 | Web him up | **E** | Web balls grow over him until he lies there for the police. | Red suit. The enemy is dazed and at half strength or less. |
@@ -73,6 +73,7 @@ The list in the game shows the buttons of whatever you play with: keyboard, Xbox
 | Leap and sling | a direction twice, then **D** | In the leap he webs the nearest thing, pulls it to him and slings it at them. Also from a wall, with a flip. | A thing is near. |
 | Send it back | **D** | A rocket or a bomb on the web, round, and back to the sender. | The spider-sense shows. Not too late! |
 | Leap clear | **D** | Over or under the rocket and down to the ground. | On a wall or a ceiling, when the spider-sense shows. |
+| Drop through | Down, Down | Down through an awning or a thin ledge to the floor below. | You stand on one. Slow or quick, both count. |
 | Let yourself down | Down + **D** | Slowly down on the web, head first, until **E** reaches somebody. | Under a high ceiling. Who sees you shoots the web. |
 | Ceiling takedown | **E** | Pulls him up and leaves him hanging. In the black suit it is the ceiling smash. | An enemy below who has not seen you. The strong ones pull YOU down. |
 

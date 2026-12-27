@@ -43,7 +43,12 @@ final class Air {
         boolean near = Math.abs(px - wasX) < 60 && Math.abs(py - wasY) < 60;
         if (now != FALLS || busy || !Art.jump() || Game.flag("R", false) || !near) falling = -1;
         else {
-            if (was != FALLS) { falling = was == 8 ? 170 : was == 10 ? 150 : move == NONE && speedY > 0 ? Math.min(FASTEST, speedY) : 60; fallen = wasY; }
+            if (was != FALLS) {
+                falling = was == 8 ? 170 : was == 10 ? 150 : move == NONE && speedY > 0 ? Math.min(FASTEST, speedY) : 60;
+                // Down, Down on a thin platform: the game puts him two tiles lower in one go, under the platform. The slow
+                // start begins there, not above it: taken back up he landed on the same platform again and never came down.
+                fallen = py - wasY > 30 ? py : wasY;
+            }
             if (falling >= 0) {
                 falling += HEAVY * ms / 1000;
                 fallen += falling * ms / 1000;

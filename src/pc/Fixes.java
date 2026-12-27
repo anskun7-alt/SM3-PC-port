@@ -57,6 +57,7 @@ public final class Fixes {
             int ms = took.getInt(canvas);
             ball(ms);
             inTheAir();
+            crouch(ms);
             web(ms);
             thrown(ms);
             walls();
@@ -105,6 +106,34 @@ public final class Fixes {
             keysPressed.setInt(canvas, keysPressed.getInt(canvas) | missed);
             putBack = way;
         }
+    }
+
+    private static final int CROUCHES = 40, CROUCHED = 2;              // on his way down, and all the way down
+    private static int downsSeen, downWaits;
+    private static boolean wentDown;
+
+    /**
+     * Down, Down drops him through a thin platform (an awning, a ledge). The game looks at the second press only once he is
+     * all the way down, a sixth of a second after the first: a quick double tap, as it is done on a keyboard or a
+     * controller, lost its second half and he only crouched. Now a press made on the way down waits until he is there.
+     */
+    private static void crouch(int ms) throws ReflectiveOperationException {
+        int now = doing.getInt(null), downs = Input.downs();
+        if (now == CROUCHES) {
+            if (wentDown && downs != downsSeen) downWaits = 400;       // not the press that sent him down
+            wentDown = true;
+        } else {
+            boolean there = now == CROUCHED && Game.flag("R", false) && !Game.flag("S", false);
+            if (there && wentDown && downs != downsSeen) downWaits = 400;   // pressed in the very picture he got there: the game had looked a moment before
+            if (downWaits > 0 && there && wentDown) {
+                synchronized (canvas) { keysPressed.setInt(canvas, keysPressed.getInt(canvas) | DOWN_BIT); }
+                downWaits = 0;
+            }
+            wentDown = false;
+            if (!there) downWaits = 0;
+        }
+        if (downWaits > 0) downWaits -= ms;
+        downsSeen = downs;
     }
 
     private static int faults, stillFor, ballX, ballY;

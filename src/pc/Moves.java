@@ -1621,8 +1621,8 @@ public final class Moves {
     // ---- someone on his web: only now he can be thrown -----------------------------------------------------
 
     private static final int GRIPS = 2600, CATCHES = 130;
-    private static int gripped = -1, gripTime, gripX, gripY;
-    private static boolean throwing;
+    private static int gripped = -1, gripTime, gripX, gripY, gripWay;
+    private static boolean throwing, overAsked;
 
     /** Is there anyone he could be thrown at, on one side or the other? */
     private static boolean others(int i) throws ReflectiveOperationException {
@@ -1635,6 +1635,8 @@ public final class Moves {
         gripTime = there ? CATCHES : 0;
         gripX = Game.num("bb", 0);
         gripY = Game.num("bc", 0);
+        gripWay = way();                                                                  // a direction held since before does not count: it has to be pressed
+        overAsked = false;
         Game.setFlag("X", false);
         Game.setNum("bu", -1);
         if (doing(i) != 17) Game.run("e", i, 17);
@@ -1648,7 +1650,11 @@ public final class Moves {
         if (stands && Game.num("aX", 0) == Venom.HELD) Game.run("l", 0);
     }
 
-    /** He has him. Now a direction and the web button: at the others, back over his head, around in a circle, to the wall, up the lamp, or to himself. */
+    /**
+     * He has him. The direction away from him, alone, is the game's own throw: over his head and onto the ground behind him,
+     * as its first level teaches it. Everything new needs the web button: with the direction towards him at the others or to
+     * the wall, with Down around in a circle, with Up to the lamp, and alone to himself.
+     */
     private static void grips(int ms) throws ReflectiveOperationException {
         gripTime += ms;
         int i = Troopers.find(gripped);
@@ -1657,17 +1663,24 @@ public final class Moves {
         place(gripX, gripY);
         waits(i, 3000);
         if (doing(i) != 17) Game.run("e", i, 17);
-        if (gripTime < CATCHES) return;
         int x = gripX, ex = placeX(i), to = ex >= x ? 1 : -1, way = way();
-        boolean at = behind(ex, to, FLIGHT - 60) >= 0, back = behind(x, -to, THROW + 60) >= 0, round = Whirl.pays(i), up = !black() && lamp(i);
+        if (way == -to && gripWay != -to) overAsked = true;                               // pressed just now, as the game itself asks for it
+        gripWay = way;
+        if (gripTime < CATCHES) return;
+        boolean at = behind(ex, to, FLIGHT - 60) >= 0, round = Whirl.pays(i), up = !black() && lamp(i);
         int there = to > 0 ? Prompts.RIGHT : Prompts.LEFT, here = to > 0 ? Prompts.LEFT : Prompts.RIGHT;
+        Prompts.offer("Over the head", here);
         Prompts.offer(at ? "Throw at them" : "Web to the wall", there, webButton());
-        Prompts.offer(back ? "Throw back" : "Yank", here, webButton());
         if (round) Prompts.offer("Swing him round", Prompts.DOWN, webButton());
         if (up) Prompts.offer("Hang from the lamp", Prompts.UP, webButton());
-        if (Buttons.web) {
+        Prompts.offer("Yank", webButton());
+        if (Buttons.web || overAsked) {
+            boolean web = Buttons.web;
             Buttons.used();
-            boolean circle = downHeld() && round, lift = Input.upHeld() && up, yank = !circle && !lift && way != to && !(way == -to && back);
+            boolean circle = web && downHeld() && round, lift = web && Input.upHeld() && up;
+            boolean over = !circle && !lift && (overAsked || way == -to);                  // away from him, with the web button or without it
+            boolean yank = !circle && !lift && !over && way != to;
+            overAsked = false;
             if (!yank && strong(i)) {                                                     // too heavy and too strong: he tears himself free, but it costs him something
                 Alarm.torn(i);
                 Alarm.say(i, "HA!");
@@ -1678,8 +1691,9 @@ public final class Moves {
             }
             gripped = -1;
             if (circle) { Whirl.begin(i); return; }
+            if (over) { overHead(i); return; }
             lifting = lift;
-            slamming = !lift && way == -to && back;
+            slamming = false;
             throwing = !lift && way == to && at;
             begin(i, to, lift || throwing || way == to ? to : -to);
             return;
@@ -2063,8 +2077,8 @@ public final class Moves {
             lesson("rage", "The rage bar is full.  Hold \u00B4 or \u00B5 and press ± when enemies are around you: every blow hits all of them.  Afterwards he is out of breath, and the suit takes some of his health.");
         } else if (Input.ownWeb() && !Options.taught("grip") && now <= 1 && !Game.flag("R", false) && farWebbed(8, FARTHEST) >= 0 && others(farWebbed(8, FARTHEST))) {
             boolean right = placeX(farWebbed(8, FARTHEST)) > Game.num("bb", 0);
-            lesson("grip", "To throw an enemy at the others, take hold of him first:  web him and press ±.  While he hangs on your web hold " + (right ? 'µ' : '´') + " or " + (right ? '´' : 'µ')
-                    + " and press ± to throw him at them, or ³ and ± to swing him round.  The big ones are too heavy until they are worn down.");
+            lesson("grip", "To throw an enemy, take hold of him first:  web him and press ±.  While he hangs on your web press " + (right ? '´' : 'µ') + " alone to throw him over your head, or hold " + (right ? 'µ' : '´')
+                    + " and press ± to throw him at the others, or ³ and ± to swing him round.  The big ones are too heavy until they are worn down.");
         } else if (Input.ownWeb() && !Options.taught("feet") && now <= 1 && !Game.flag("R", false) && Roots.one() >= 0) {
             lesson("feet", "This one is too strong for a takedown.  Hold ³ and press ± to web his feet to the ground.  He cannot move while the web holds:  hit him until half his strength is gone, then everything works on him.");
         } else if (Input.ownWeb() && !Options.taught("sling") && now <= 1 && !Game.flag("R", false) && Hurl.slings()) {

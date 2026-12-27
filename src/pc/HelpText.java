@@ -111,7 +111,8 @@ final class HelpText {
                 + DOWN + " + " + t + ": Black suit: ground pound on a dazed enemy in front of you.|"
                 + t + ": Under a ceiling with an enemy below: ceiling takedown (red suit) or ceiling smash (black suit).  Red suit: wraps up a dazed enemy in front of you.|"
                 + w + ": Catches rockets and bombs that fly at you and sends them back.|"
-                + LEFT + " or " + RIGHT + " + " + w + ": Towards a webbed enemy: webs him to the next wall (black suit: smashes him into it).  Away from him: yanks him to you, or slams him into an enemy behind you.|"
+                + LEFT + " or " + RIGHT + " + " + w + ": Towards a webbed enemy: webs him to the next wall (black suit: smashes him into it).  Away from him: yanks him to you.|"
+                + w + " twice, then " + LEFT + " or " + RIGHT + " away from him: Holds a webbed enemy on the web and throws him over your head, onto the ground behind you.|"
                 + UP + " + " + w + ": Red suit: hangs a webbed enemy from a street lamp near him."
                 + (Input.ownWeb() ? "|Combos: " + ACTION + ACTION + w + " web in the face.  " + ACTION + ACTION + ACTION + w + " to the next wall.  " + ACTION + ACTION + ACTION + ACTION + w + " over the head.|" + Input.label("web") + " and " + Input.label("takedown") + " together, in the air: Black suit: down to the floor, and venom spikes out of it.|" + UP + " + " + Input.label("takedown") + ": Black suit: pulls everyone in and bursts into spikes.|" + LEFT + " or " + RIGHT + " + " + Input.label("takedown") + ": Black suit, when the rage bar is full: blows that hit everyone around you." : "");
     }
